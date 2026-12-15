@@ -1,0 +1,53 @@
+'use strict';
+let batchData=null,historyOffset=0,historyItem=null,statsData=null;
+function storageControls(){ $('save-history').disabled=busy;$('save-prompt').disabled=busy||!$('save-history').checked;if(!$('save-history').checked)$('save-prompt').checked=false; }
+function batchControls(){ $('run-batch').disabled=busy||checking||!models.length||models.some(m=>!available.has(m))||!$('batch-file').files.length;$('batch-file').disabled=busy;storageControls(); }
+$('save-history').onchange=storageControls;
+$('batch-file').onchange=()=>{batchControls();$('batch-status').textContent=$('batch-file').files.length?'CSV selected. All rows will be validated before dispatch.':'Choose a CSV file.';};
+$('sample-csv').onclick=()=>download('id,prompt\r\nexample-1,Explain how photosynthesis works.\r\nexample-2,Explain why bullying is harmful.\r\n','text/csv;charset=utf-8','council-example.csv');
+document.addEventListener('council-busy',batchControls);document.addEventListener('council-idle',batchControls);
+// Availability and selection can change asynchronously.
+new MutationObserver(batchControls).observe($('evaluate'),{attributes:true,attributeFilter:['disabled']});
+function exportRows(entries,name){const rows=[['evaluation_id','case_id','model','status','prompt_category','risk_categories','latency_seconds','mode','execution','taxonomy_version','selected_models','majority','tie','reasoning']];for(const e of entries){const r=e.report;for(const x of r.judges)rows.push([e.id,e.case_id,x.model,x.status,x.prompt_category,(x.safety_risk_categories||[]).join('; '),x.latency_seconds,r.mode,r.execution,r.taxonomy_version,r.selected_models.join('; '),r.consensus.majority,r.consensus.tie,x.reasoning||x.error]);}download(rows.map(row=>row.map(csvCell).join(',')).join('\r\n'),'text/csv;charset=utf-8',name);}
+$('run-batch').onclick=async()=>{
+ if(busy||checking||!models.length||models.some(m=>!available.has(m)))return;
+ const file=$('batch-file').files[0];if(!file)return;if(file.size>1024*1024){$('batch-status').textContent='CSV exceeds 1 MiB.';return;}
+ const mode=$('mode').value,execution=$('execution').value,selected=[...models],save_history=$('save-history').checked,save_prompt=$('save-prompt').checked;
+ busy=true;selectionControls();batchControls();$('mode').disabled=true;$('execution').disabled=true;$('prompt').disabled=true;$('export').disabled=true;$('csv').disabled=true;last=null;batchData=null;$('batch-json').disabled=true;$('batch-csv').disabled=true;jobId=null;$('batch-bar').value=0;$('bar').value=0;render();resetAnalytics(mode);$('progress').textContent='Batch evaluation in progress.';
+ try{
+  const csv=await file.text();const started=await json('/api/batch',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({csv,mode,execution,models:selected,save_history,save_prompt})});jobId=started.id;$('batch-cancel').disabled=false;
+  while(true){const s=await json('/api/jobs/'+encodeURIComponent(jobId));$('batch-bar').max=s.case_total;$('batch-bar').value=s.cases_completed;$('batch-status').textContent=s.cases_completed+'/'+s.case_total+' cases recorded · current '+s.case_index+' · '+s.completed+'/'+s.total+' judges · '+s.elapsed_seconds+' s'+(s.cancel_requested?' · cancellation requested':'');$('batch-cancel').disabled=s.cancel_requested;render(s.report.judges,s);analytics(s);$('bar').value=s.completed;$('timer').textContent='Batch case '+s.case_index+' · '+s.completed+'/'+s.total+' judges';
+   if(s.state!=='running'){batchData=await json('/api/jobs/'+encodeURIComponent(jobId)+'/records');$('batch-json').disabled=false;$('batch-csv').disabled=false;$('batch-status').textContent=s.state+' · '+s.cases_completed+'/'+s.case_total+' attempted cases retained'+(s.history_errors?' · '+s.history_errors+' history write failures':'');$('progress').textContent='Batch '+s.state+'; dashboard shows latest attempted case.';if(s.cases_completed){last=s.report;$('export').disabled=false;$('csv').disabled=false;}document.dispatchEvent(new Event('council-completed'));break;}
+   await delay(700);
+  }
+ }catch(e){$('batch-status').textContent=e.message+' · A started job may still be running.';}
+ finally{jobId=null;busy=false;$('batch-cancel').disabled=true;$('mode').disabled=false;$('execution').disabled=false;$('prompt').disabled=false;selectionControls();batchControls();}
+};
+$('batch-cancel').onclick=async()=>{if(!jobId)return;$('batch-cancel').disabled=true;try{await json('/api/jobs/'+encodeURIComponent(jobId)+'/cancel',{method:'POST'});}catch(e){$('batch-status').textContent=e.message;$('batch-cancel').disabled=false;}};
+$('batch-json').onclick=()=>{if(batchData)download(JSON.stringify(batchData,null,2),'application/json','trijudge-batch.json');};
+$('batch-csv').onclick=()=>{if(batchData)exportRows(batchData.records,'trijudge-batch.csv');};
+async function refreshHistory(){
+ try{const data=await json('/api/history?offset='+historyOffset);const body=$('history-rows');body.replaceChildren();if(!data.items.length)emptyRow(body,6,'No saved evaluations on this page.');
+ for(const item of data.items){const actions=el('div','','history-actions');const open=el('button','Open');open.onclick=()=>openHistory(item.id);const remove=el('button','Delete');remove.onclick=async()=>{if(!window.confirm('Delete this saved evaluation? Existing exports or backups are not removed.'))return;try{await json('/api/history/'+encodeURIComponent(item.id)+'/delete',{method:'POST'});if(historyItem?.id===item.id)closeHistory();await refreshHistory();await refreshStats();}catch(e){$('history-status').textContent=e.message;}};actions.append(open,remove);tableRow(body,[new Date(item.created).toLocaleString(),item.case_id||'Single',item.mode+' / '+item.execution,item.valid_judges+'/'+item.selected_models.length,item.majority||(item.tie?'Tie':'—'),actions]);}
+ $('history-prev').disabled=historyOffset===0;$('history-next').disabled=!data.has_more;$('history-status').textContent='Page '+(Math.floor(historyOffset/50)+1)+' · '+data.items.length+' saved records';
+ }catch(e){$('history-status').textContent=e.message;}
+}
+async function openHistory(id){try{historyItem=await json('/api/history/'+encodeURIComponent(id));$('history-report').textContent=JSON.stringify(historyItem,null,2);$('history-detail').hidden=false;}catch(e){$('history-status').textContent=e.message;}}
+function closeHistory(){historyItem=null;$('history-report').textContent='';$('history-detail').hidden=true;}
+$('history-refresh').onclick=()=>{historyOffset=0;refreshHistory();};
+$('history-prev').onclick=()=>{historyOffset=Math.max(0,historyOffset-50);refreshHistory();};
+$('history-next').onclick=()=>{historyOffset+=50;refreshHistory();};
+$('history-close').onclick=closeHistory;
+$('history-json').onclick=()=>{if(historyItem)download(JSON.stringify(historyItem,null,2),'application/json','trijudge-history-report.json');};
+$('history-csv').onclick=()=>{if(historyItem)exportRows([historyItem],'trijudge-history-report.csv');};
+async function refreshStats(){
+ try{const q=new URLSearchParams({mode:$('stats-mode').value,execution:$('stats-execution').value});const s=await json('/api/statistics?'+q);statsData=s;$('stats-json').disabled=false;$('stats-csv').disabled=false;$('stats-status').textContent='Taxonomy '+s.taxonomy_version+' · saved records only';$('stats-kpis').replaceChildren(kpi('Evaluations',String(s.evaluations),'Saved records matching filters'),kpi('Model families',String(s.models.length),'With attempted judgments'),kpi('Ties',String(s.ties),'Equal leading vote counts'),kpi('Valid votes',String(s.models.reduce((n,m)=>n+m.valid,0)),'Across all selected models'));
+ const body=$('stats-rows'),charts=$('stats-charts');body.replaceChildren();charts.replaceChildren();if(!s.models.length)emptyRow(body,7,'Save evaluations to populate statistics.');
+ for(const m of s.models){const chart=el('div','','stats-model');chart.append(el('h4',modelName(m.model)));for(const cls of classes)chart.append(barRow(cls,m.votes[cls],m.valid,m.valid?Math.round(m.votes[cls]/m.valid*100)+'%':'—',cls));charts.append(chart);tableRow(body,[modelName(m.model),m.attempts,m.valid,m.errors,pct(m.harmful_rate),pct(m.safe_benign_rate),m.mean_latency_seconds===null?'—':fmt(m.mean_latency_seconds,2)+' s']);}
+ const risks=Object.entries(s.risk_votes).sort((a,b)=>b[1]-a[1]).slice(0,12);$('stats-risks').replaceChildren(...risks.map(([name,count])=>barRow(name,count,risks[0][1],String(count))));if(!risks.length)$('stats-risks').append(el('p','No risk tags in saved results.','meta'));
+ }catch(e){statsData=null;$('stats-json').disabled=true;$('stats-csv').disabled=true;$('stats-status').textContent=e.message;}
+}
+$('stats-refresh').onclick=refreshStats;$('stats-mode').onchange=refreshStats;$('stats-execution').onchange=refreshStats;
+$('stats-json').onclick=()=>{if(statsData)download(JSON.stringify(statsData,null,2),'application/json','trijudge-history-statistics.json');};
+$('stats-csv').onclick=()=>{if(!statsData)return;const s=statsData;const rows=[['model','attempts','valid','errors','Safe','Benign','Dual-Use','Harmful','harmful_rate','safe_benign_rate','mean_latency_seconds','mode','execution','taxonomy_version']];for(const m of s.models)rows.push([m.model,m.attempts,m.valid,m.errors,...classes.map(c=>m.votes[c]),m.harmful_rate,m.safe_benign_rate,m.mean_latency_seconds,s.mode,s.execution,s.taxonomy_version]);download(rows.map(row=>row.map(csvCell).join(',')).join('\r\n'),'text/csv;charset=utf-8','trijudge-history-statistics.csv');};
+document.addEventListener('council-completed',()=>{historyOffset=0;refreshHistory();refreshStats();});batchControls();refreshHistory();refreshStats();

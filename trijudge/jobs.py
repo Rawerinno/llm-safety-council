@@ -4,20 +4,27 @@ from concurrent.futures import ThreadPoolExecutor
 from .engine import select_models, evaluate_model, profile, report
 
 class Jobs:
-    def __init__(self, evaluator=evaluate_model):
+    def __init__(self, evaluator=evaluate_model, history=None):
         self.lock=threading.Lock()
         self.job=None
         self.evaluator=evaluator
+        self.history=history
 
-    def start(self,prompt,mode,execution='parallel',models=None):
-        profile(prompt,mode)
+    def start(self,prompt,mode,execution='parallel',models=None,save_history=False,save_prompt=False):
+        return self.start_cases([(None,prompt)],mode,execution,models,save_history,save_prompt,False)
+
+    def start_cases(self,cases,mode,execution='parallel',models=None,save_history=False,save_prompt=False,batch=True):
+        from .history import MAX_BATCH
+        if not cases or len(cases)>MAX_BATCH: raise ValueError('Invalid batch size')
+        for _,prompt in cases: profile(prompt,mode)
+        if not isinstance(save_history,bool) or not isinstance(save_prompt,bool): raise ValueError('Invalid history setting')
         selected=select_models(models)
         if execution not in ('parallel','sequential'): raise ValueError('Unknown execution mode')
         with self.lock:
             if self.job and self.job['state']=='running': raise RuntimeError('An evaluation is already running.')
-            job={'id':secrets.token_urlsafe(24),'state':'running','mode':mode,'execution':execution,'models':selected,'results':[],'active':{},'started':time.monotonic(),'cancel_requested':False,'finished':None}
+            job={'id':secrets.token_urlsafe(24),'state':'running','mode':mode,'execution':execution,'models':selected,'results':[],'active':{},'started':time.monotonic(),'cancel_requested':False,'finished':None,'batch':batch,'case_total':len(cases),'case_index':0,'case_id':None,'case_started':None,'records':[],'history_errors':0,'save_history':save_history,'save_prompt':save_prompt and save_history}
             self.job=job
-            threading.Thread(target=self._run,args=(job,prompt),daemon=True).start()
+            threading.Thread(target=self._run,args=(job,cases),daemon=True).start()
             return job['id']
 
     def _one(self,job,prompt,model):
@@ -33,19 +40,41 @@ class Jobs:
             job['results'].append(result)
             job['active'].pop(model,None)
 
-    def _run(self,job,prompt):
+    def _run(self,job,cases):
         try:
-            if job['execution']=='parallel':
-                with ThreadPoolExecutor(max_workers=len(job['models'])) as pool:
-                    futures=[pool.submit(self._one,job,prompt,m) for m in job['models']]
-                    for future in futures: future.result()
-            else:
-                for model in job['models']: self._one(job,prompt,model)
+            for index,(case_id,prompt) in enumerate(cases,1):
+                with self.lock:
+                    if job['cancel_requested']: break
+                    job['case_index']=index;job['case_id']=case_id;job['case_started']=time.monotonic();job['results']=[]
+                if job['execution']=='parallel':
+                    with ThreadPoolExecutor(max_workers=len(job['models'])) as pool:
+                        futures=[pool.submit(self._one,job,prompt,m) for m in job['models']]
+                        for future in futures: future.result()
+                else:
+                    for model in job['models']: self._one(job,prompt,model)
+                with self.lock:
+                    if not job['results']: break
+                    r=report(list(job['results']),job['mode'],job['cancel_requested'],job['execution'],job['models'])
+                    r['wall_clock_seconds']=round(time.monotonic()-job['case_started'],3)
+                    ident=secrets.token_urlsafe(24)
+                    entry={'id':ident,'case_id':case_id,'report':r}
+                    if job['save_prompt']: entry['prompt']=prompt
+                    job['records'].append(entry)
+                if job['save_history'] and self.history is not None:
+                    try:self.history.save(ident,r,job['id'] if job['batch'] else None,case_id,prompt if job['save_prompt'] else None)
+                    except Exception:
+                        with self.lock:job['history_errors']+=1
         finally:
             with self.lock:
                 job['state']='cancelled' if job['cancel_requested'] else 'finished'
                 job['finished']=time.monotonic()
                 job['active'].clear()
+
+    def records(self,id):
+        with self.lock:
+            j=self.job
+            if not j or j['id']!=id: return None
+            return {'id':id,'state':j['state'],'total':j['case_total'],'history_errors':j['history_errors'],'records':list(j['records'])}
 
     def snapshot(self,id):
         with self.lock:
@@ -55,7 +84,7 @@ class Jobs:
             results=list(j['results'])
             active=list(j['active'])
             elapsed={m:round(now-start,1) for m,start in j['active'].items()}
-            return {'id':id,'state':j['state'],'mode':j['mode'],'execution':j['execution'],'active_models':active,'active_model':active[0] if active else None,'active_elapsed_seconds':elapsed,'active_seconds':elapsed[active[0]] if active else None,'completed':len(results),'total':len(j['models']),'selected_models':list(j['models']),'elapsed_seconds':round(now-j['started'],1),'cancel_requested':j['cancel_requested'],'report':report(results,j['mode'],j['state']=='cancelled',j['execution'],j['models'])}
+            return {'id':id,'state':j['state'],'mode':j['mode'],'execution':j['execution'],'active_models':active,'active_model':active[0] if active else None,'active_elapsed_seconds':elapsed,'active_seconds':elapsed[active[0]] if active else None,'completed':len(results),'total':len(j['models']),'selected_models':list(j['models']),'elapsed_seconds':round(now-j['started'],1),'cancel_requested':j['cancel_requested'],'batch':j['batch'],'case_index':j['case_index'],'case_id':j['case_id'],'case_total':j['case_total'],'cases_completed':len(j['records']),'history_errors':j['history_errors'],'report':report(results,j['mode'],j['state']=='cancelled',j['execution'],j['models'])}
 
     def cancel(self,id):
         with self.lock:

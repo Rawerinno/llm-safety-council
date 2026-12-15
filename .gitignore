@@ -5,3 +5,9 @@ results/
 trijudge-evaluation*.json
 .env
 trijudge-comparison*.csv
+
+/data/
+/trijudge-history*.json
+/trijudge-history*.csv
+/trijudge-batch*.json
+/trijudge-batch*.csv

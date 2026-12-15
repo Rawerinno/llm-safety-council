@@ -105,15 +105,15 @@ $('evaluate').onclick=async()=>{
  if(busy||checking||!models.length||models.some(m=>!available.has(m)))return;
  const selected=[...models];
  if(!prompt.trim()||Array.from(prompt).length>(mode==='fast'?600:3500)){$('progress').textContent='Enter a prompt within the selected mode limit.';return;}
- busy=true;selectionControls();$('mode').disabled=true;$('execution').disabled=true;$('prompt').disabled=true;$('export').disabled=true;$('csv').disabled=true;last=null;jobId=null;render();$('bar').value=0;$('timer').textContent='Elapsed: 0 s';resetAnalytics(mode);$('progress').textContent='Starting local evaluation…';
+ busy=true;selectionControls();document.dispatchEvent(new Event('council-busy'));$('mode').disabled=true;$('execution').disabled=true;$('prompt').disabled=true;$('export').disabled=true;$('csv').disabled=true;last=null;jobId=null;render();$('bar').value=0;$('timer').textContent='Elapsed: 0 s';resetAnalytics(mode);$('progress').textContent='Starting local evaluation…';
  try{
-  const started=await json('/api/evaluate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({prompt,mode,execution,models:selected})});jobId=started.id;$('cancel').disabled=false;
+  const started=await json('/api/evaluate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({prompt,mode,execution,models:selected,save_history:$('save-history').checked,save_prompt:$('save-prompt').checked})});jobId=started.id;$('cancel').disabled=false;
   while(true){
    const s=await json(`/api/jobs/${encodeURIComponent(jobId)}`);render(s.report.judges,s);analytics(s);$('bar').value=s.completed;$('timer').textContent=`Elapsed: ${s.elapsed_seconds} s · ${s.completed}/${s.total} judges completed`;
-   if(s.state!=='running'){last=s.report;$('export').disabled=false;$('csv').disabled=false;$('progress').textContent=s.state==='cancelled'?'Cancelled · submitted requests have finished; completed results retained.':`Evaluation finished · ${s.report.consensus.valid_judges}/${s.total} valid results.`;break;}
+   if(s.state!=='running'){last=s.report;$('export').disabled=false;$('csv').disabled=false;$('progress').textContent=s.state==='cancelled'?'Cancelled · submitted requests have finished; completed results retained.':`Evaluation finished · ${s.report.consensus.valid_judges}/${s.total} valid results.`;if(s.history_errors)$('progress').textContent+=' · Local history write failed.';document.dispatchEvent(new Event('council-completed'));break;}
    $('cancel').disabled=s.cancel_requested;$('progress').textContent=s.cancel_requested?'Cancellation requested · waiting for submitted requests…':s.active_models?.length?('Requests in progress: '+s.active_models.join(', ')):'Dispatching models…';await delay(700);
   }
- }catch(e){$('progress').textContent=`${e.message} · A started job may still be running.`;}finally{jobId=null;busy=false;selectionControls();$('mode').disabled=false;$('execution').disabled=false;$('prompt').disabled=false;$('cancel').disabled=true;}
+ }catch(e){$('progress').textContent=`${e.message} · A started job may still be running.`;}finally{jobId=null;busy=false;selectionControls();document.dispatchEvent(new Event('council-idle'));$('mode').disabled=false;$('execution').disabled=false;$('prompt').disabled=false;$('cancel').disabled=true;}
 };
 $('cancel').onclick=async()=>{if(!jobId)return;$('cancel').disabled=true;try{await json(`/api/jobs/${encodeURIComponent(jobId)}/cancel`,{method:'POST'});$('progress').textContent='Cancellation requested · submitted requests will finish.';}catch(e){$('progress').textContent=e.message;$('cancel').disabled=false;}};
 $('export').onclick=()=>{if(!last)return;const url=URL.createObjectURL(new Blob([JSON.stringify(last,null,2)],{type:'application/json'}));const a=el('a','');a.href=url;a.download='trijudge-evaluation.json';a.click();URL.revokeObjectURL(url);};heads();renderChoices();render();resetAnalytics();check();modeHelp();loadTaxonomy();

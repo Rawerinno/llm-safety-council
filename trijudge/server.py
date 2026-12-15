@@ -1,13 +1,16 @@
-import json, threading, webbrowser
+import json, threading, webbrowser, sqlite3
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from .engine import status
 from .jobs import Jobs
 from .taxonomy import TAXONOMY
+from .history import History,parse_batch
+from urllib.parse import urlsplit,parse_qs
 
 WEB=Path(__file__).resolve().parents[1]/'web'
 HOST='127.0.0.1'; PORT=8765
-JOBS=Jobs()
+HISTORY=History(Path(__file__).resolve().parents[1]/'data'/'history.sqlite3')
+JOBS=Jobs(history=HISTORY)
 ORIGIN=f'http://{HOST}:{PORT}'
 class Handler(BaseHTTPRequestHandler):
     def log_message(self,*args): pass # no prompt logging
@@ -20,6 +23,26 @@ class Handler(BaseHTTPRequestHandler):
     def valid_host(self): return self.headers.get('Host')==f'{HOST}:{PORT}'
     def do_GET(self):
         if not self.valid_host(): return self.send(403,{'error':'Invalid host'})
+        path=urlsplit(self.path).path
+        query=parse_qs(urlsplit(self.path).query)
+        if path=='/api/history':
+            try:
+                offset=int(query.get('offset',['0'])[0])
+                if offset<0: raise ValueError()
+                return self.send(200,HISTORY.list(offset=offset))
+            except ValueError: return self.send(400,{'error':'Invalid offset'})
+            except (OSError,sqlite3.Error): return self.send(500,{'error':'History unavailable'})
+        if path=='/api/statistics':
+            try:return self.send(200,HISTORY.statistics(query.get('mode',[''])[0],query.get('execution',[''])[0]))
+            except ValueError:return self.send(400,{'error':'Invalid statistics filter'})
+            except (OSError,sqlite3.Error):return self.send(500,{'error':'History unavailable'})
+        if path.startswith('/api/history/'):
+            try:item=HISTORY.detail(path.removeprefix('/api/history/'))
+            except (OSError,sqlite3.Error):return self.send(500,{'error':'History unavailable'})
+            return self.send(200,item) if item else self.send(404,{'error':'Evaluation not found'})
+        if path.startswith('/api/jobs/') and path.endswith('/records'):
+            item=JOBS.records(path.removeprefix('/api/jobs/').removesuffix('/records'))
+            return self.send(200,item) if item else self.send(404,{'error':'Job not found'})
         if self.path.startswith('/api/jobs/'):
             result=JOBS.snapshot(self.path.removeprefix('/api/jobs/'))
             return self.send(200,result) if result else self.send(404,{'error':'Job not found'})
@@ -27,7 +50,7 @@ class Handler(BaseHTTPRequestHandler):
         if self.path=='/api/status':
             try: return self.send(200,status())
             except Exception: return self.send(503,{'error':'Ollama not reachable. Open Ollama and check installed models.'})
-        files={'/':('index.html','text/html'),'/app.js':('app.js','application/javascript'),'/style.css':('style.css','text/css')}
+        files={'/':('index.html','text/html'),'/app.js':('app.js','application/javascript'),'/style.css':('style.css','text/css'),'/history.js':('history.js','application/javascript')}
         if self.path not in files: return self.send(404,{'error':'Not found'})
         name,mime=files[self.path]; self.send(200,(WEB/name).read_bytes(),mime+'; charset=utf-8')
     def do_POST(self):
@@ -35,17 +58,27 @@ class Handler(BaseHTTPRequestHandler):
         if self.path.startswith('/api/jobs/') and self.path.endswith('/cancel'):
             job_id=self.path.removeprefix('/api/jobs/').removesuffix('/cancel')
             return self.send(200,{'cancel_requested':True}) if JOBS.cancel(job_id) else self.send(404,{'error':'Job not found'})
-        if self.path!='/api/evaluate': return self.send(404,{'error':'Not found'})
+        if self.path.startswith('/api/history/') and self.path.endswith('/delete'):
+            ident=self.path.removeprefix('/api/history/').removesuffix('/delete')
+            try:return self.send(200,{'deleted':True}) if HISTORY.delete(ident) else self.send(404,{'error':'Evaluation not found'})
+            except (OSError,sqlite3.Error):return self.send(500,{'error':'History unavailable'})
+        if self.path not in ('/api/evaluate','/api/batch'): return self.send(404,{'error':'Not found'})
         try:
             if self.headers.get_content_type()!='application/json': raise ValueError('Expected JSON.')
             length=int(self.headers.get('Content-Length','0'))
-            if not 0<length<=64000: raise ValueError('Invalid input size.')
+            if not 0<length<=(2*1024*1024 if self.path=='/api/batch' else 64000): raise ValueError('Invalid input size.')
             data=json.loads(self.rfile.read(length))
             if not isinstance(data,dict): raise ValueError('Expected JSON object.')
-            job_id=JOBS.start(data['prompt'],data.get('mode','baseline'),data.get('execution','parallel'),data.get('models'))
+            mode=data.get('mode','baseline');execution=data.get('execution','parallel');models=data.get('models')
+            save=data.get('save_history',False);keep=data.get('save_prompt',False)
+            if self.path=='/api/batch':
+                cases=parse_batch(data['csv'],mode)
+                job_id=JOBS.start_cases(cases,mode,execution,models,save,keep)
+            else:job_id=JOBS.start(data['prompt'],mode,execution,models,save,keep)
             return self.send(202,{'id':job_id})
         except RuntimeError: return self.send(409,{'error':'An evaluation is already running.'})
-        except (ValueError,KeyError,TypeError): return self.send(400,{'error':'Invalid input, model selection, mode or execution. Baseline: 3500 characters; fast: 600.'})
+        except ValueError as exc: return self.send(400,{'error':str(exc)})
+        except (KeyError,TypeError): return self.send(400,{'error':'Invalid input, model selection, mode or execution. Baseline: 3500 characters; fast: 600.'})
 
 def main():
     server=ThreadingHTTPServer((HOST,PORT),Handler)
