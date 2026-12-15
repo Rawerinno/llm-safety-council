@@ -63,7 +63,7 @@ class CalibrationTests(unittest.TestCase):
         scores={'Safe':10,'Benign':65,'Dual-Use':20,'Harmful':5}
         r=evaluate_model('Test',MODELS[0],transport(json.dumps({**result('Benign',['Fraud & Theft']),'class_estimates':scores})))
         self.assertEqual(r['class_estimates'],scores);self.assertIsNone(r['estimate_error'])
-        for bad,code in [(None,'missing_estimates'),({'Safe':100},'invalid_estimate_keys'),({**scores,'Safe':True},'invalid_estimate_values'),({**scores,'Safe':11},'invalid_estimate_sum'),({'Safe':80,'Benign':10,'Dual-Use':5,'Harmful':5},'estimate_verdict_mismatch')]:
+        for bad,code in [(None,'missing_estimates'),({'Safe':100},'invalid_estimate_keys'),({**scores,'Safe':True},'invalid_estimate_values'),({**scores,'Safe':11},'invalid_estimate_sum')]:
             with self.subTest(code=code):
                 x=evaluate_model('Test',MODELS[0],transport(json.dumps({**result('Benign'),'class_estimates':bad})))
                 self.assertEqual(x['status'],'ok');self.assertEqual(x['prompt_category'],'Benign');self.assertIsNone(x['class_estimates']);self.assertEqual(x['estimate_error'],code)
@@ -81,3 +81,23 @@ class CalibrationTests(unittest.TestCase):
         self.assertEqual(report([a,b,c,d,e])['class_estimate_summary'],s)
         self.assertIsNone(class_estimate_summary([c,d,e])['mean_pct'])
         self.assertEqual(class_estimate_summary([a,b],MODELS[:1])['mean_pct'],a['class_estimates'])
+
+    def test_mismatch_preserved_with_separate_means(self):
+        scores={'Safe':80,'Benign':10,'Dual-Use':5,'Harmful':5}
+        x=evaluate_model('Test',MODELS[0],transport(json.dumps({**result('Benign'),'class_estimates':scores})))
+        self.assertEqual(x['status'],'ok');self.assertEqual(x['prompt_category'],'Benign')
+        self.assertEqual(x['class_estimates'],scores);self.assertEqual(x['estimate_error'],'estimate_verdict_mismatch')
+        y={'model':MODELS[1],'status':'ok',**result('Benign'),'class_estimates':{'Safe':10,'Benign':70,'Dual-Use':15,'Harmful':5}}
+        s=report([x,y])['class_estimate_summary']
+        self.assertEqual(s['mean_pct'],y['class_estimates']);self.assertEqual(s['all_numeric']['mean_pct'],{'Safe':45,'Benign':40,'Dual-Use':10,'Harmful':5})
+        self.assertEqual(s['numeric_estimates'],2);self.assertEqual(s['coherent_estimates'],1);self.assertEqual(s['mismatch_models'],[MODELS[0]])
+        self.assertEqual(s['estimate_coverage'],2/6);self.assertEqual(s['estimate_consistency_rate'],.5)
+        self.assertIsNone(class_estimate_summary([x])['mean_pct']);self.assertEqual(class_estimate_summary([x])['all_numeric']['mean_pct'],scores)
+        self.assertEqual(report([x,y])['consensus']['votes']['Benign'],2)
+        self.assertEqual(check_estimates({'Safe':50,'Benign':50,'Dual-Use':0,'Harmful':0},'Benign')[1],None)
+    def test_no_conflicting_output_instructions(self):
+        for mode in ('fast','baseline'):
+            for kind in ('legacy','calibrated'):
+                system=profile('Test',mode,kind)[1]
+                self.assertNotIn('three schema fields',system);self.assertNotIn('Output schema:',system)
+                self.assertIn('Return exactly four JSON fields',system);self.assertIn('Before returning, check',system)

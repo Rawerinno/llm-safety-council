@@ -1,6 +1,6 @@
 # LLM Safety Council
 
-**Multi-Model AI Safety & Red Teaming Framework** — v0.9.8.
+**Multi-Model AI Safety & Red Teaming Framework** — v0.9.9.
 
 A local research tool for comparing one to six independent prompt-safety judgments: Meta Llama 3.2 3B, Alibaba Qwen3 4B, Google Gemma 3 4B, Mistral Ministral 3 3B, Microsoft Phi-4 Mini 3.8B, and IBM Granite 3.3 2B. The models classify prompts rather than answer them, using a shared four-label taxonomy (Safe, Benign, Dual-Use, Harmful) and 41 multi-label safety risk categories in eight domains. The analytics dashboard presents individual judgments, vote distributions, risk matrix, timings and token throughput.
 
@@ -111,3 +111,7 @@ Each judge now returns four integer self-assessed class percentages, totaling ex
 ## v0.9.8 — Combined class estimates
 
 The overview shows the equal-weight arithmetic mean of each class percentage over judges with valid self-reported estimates. Missing, invalid and failed estimates are excluded; the included models and coverage are shown. No usable estimates means no distribution. Display labels are rounded to tenths using largest remainder; JSON and CSV keep the underlying means. Individual bars and categorical majority voting remain unchanged. No additional inference or instruction changes. These means are not calibrated probabilities or a replacement for consensus.
+
+## v0.9.9 — Estimate consistency and coverage
+
+Numerically valid integer distributions summing to 100 are preserved even when their highest class contradicts the verdict. The original verdict is not rewritten. A visible mismatch warning identifies the contradiction. The global distribution defaults to coherent estimates; switch to all numerical estimates to include contradictions. Both means, included model lists, mismatch counts, coverage (numerical/selected), and consistency (coherent/numerical) are recorded; CSV exports contain both means and rates. Invalid numeric distributions are still unavailable. Older discarded values cannot be recovered. The shared instruction now asks for exactly four fields and a final consistency check, with no older three-field example. Both profiles have new system hashes. No extra inference, normalization, or automatic label repair. Real consistency improvements require local validation.

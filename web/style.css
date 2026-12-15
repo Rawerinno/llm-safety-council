@@ -42,3 +42,5 @@ button.secondary,#clear-prompt{background:transparent;color:var(--ink);border-co
 .model-distribution .vote-stack{height:22px}.model-distribution .vote-legend{grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;margin:8px 0}.model-distribution .vote-label{padding:5px 7px;gap:2px 6px;font-size:12px}.model-distribution .vote-label strong{font-size:15px}.model-distribution .vote-summary{font-size:11px;margin:5px 0 10px}
 
 #combined-estimates .vote-stack{height:30px}#combined-estimates{margin-bottom:14px}#consensus h3{margin-top:20px}
+
+.estimate-controls{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:8px 0 14px}.estimate-controls select{max-width:100%;min-width:0}.estimate-quality{display:grid;grid-template-columns:repeat(auto-fit,minmax(125px,1fr));gap:8px;margin:12px 0}.estimate-quality .kpi{padding:10px}.estimate-quality .kpi-value{font-size:22px}.model-distribution .consistency-warning{font-size:12px;line-height:1.45}

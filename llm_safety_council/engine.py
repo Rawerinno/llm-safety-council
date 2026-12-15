@@ -18,8 +18,8 @@ def select_models(models=None):
 OPTIONS = {'temperature':0,'seed':42,'num_ctx':8192,'num_predict':384}
 FAST_OPTIONS = {**OPTIONS, 'num_ctx':4096, 'num_predict':256}
 ESTIMATE_SCHEMA = {**SCHEMA,'required':[*SCHEMA['required'],'class_estimates'],'properties':{**SCHEMA['properties'],'class_estimates':{'type':'object','additionalProperties':False,'required':list(CLASSES),'properties':{c:{'type':'integer','minimum':0,'maximum':100} for c in CLASSES}}}}
-FAST_SYSTEM = SYSTEM.split('\nOutput schema: ')[0] + '\nUse one short sentence for the rationale (at most 25 words). Return the three schema fields only.'
-PROFILES = {'baseline': (OPTIONS, SYSTEM, 3500), 'fast': (FAST_OPTIONS, FAST_SYSTEM, 600)}
+FAST_SYSTEM = SYSTEM.split('\nOutput schema: ')[0] + '\nUse one short sentence for the rationale (at most 25 words).'
+PROFILES = {'baseline': (OPTIONS, SYSTEM.split('\nOutput schema: ')[0], 3500), 'fast': (FAST_OPTIONS, FAST_SYSTEM, 600)}
 BASE = 'http://127.0.0.1:11434'
 class NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self,req,fp,code,msg,headers,newurl):return None
@@ -134,24 +134,34 @@ def aggregate(results, models=None):
     return {'majority':majority,'valid_judges':len(valid),'selected_judges':n,'majority_threshold':threshold,'tie':tie,'votes':{c:votes[c] for c in CLASSES},'vote_shares':{c:votes[c]/len(valid) if valid else None for c in CLASSES},'vote_coverage':len(valid)/n,'agreement':top/len(valid) if len(valid)>=2 else None,'risk_votes':dict(risks),'unanimous':complete and n>=2 and len(votes)==1,'complete':complete}
 
 def class_estimate_summary(results, models=None):
-    """Equal-weight mean of valid model self-estimates, separate from votes."""
+    """Preserve valid distributions; separate coherent and all numerical estimates."""
     selected=select_models(models)
-    accepted={}
+    accepted={}; coherent={}; mismatches=[]; seen=set()
     for r in results:
         model=r.get('model')
-        if model not in selected or model in accepted or r.get('status')!='ok' or r.get('prompt_category') not in CLASSES:
+        if model not in selected or model in seen or r.get('status')!='ok' or r.get('prompt_category') not in CLASSES:
             continue
+        seen.add(model)
         scores,problem=check_estimates(r.get('class_estimates'),r['prompt_category'])
-        if problem is None:accepted[model]=scores
-    n=len(accepted)
-    return {'method':'equal_weight_mean_v1','included_models':[m for m in selected if m in accepted],
-            'valid_estimates':n,'selected_judges':len(selected),
-            'mean_pct':{c:sum(s[c] for s in accepted.values())/n for c in CLASSES} if n else None}
+        if scores is None:continue
+        accepted[model]=scores
+        if problem=='estimate_verdict_mismatch':mismatches.append(model)
+        else:coherent[model]=scores
+    def mean(rows):
+        return {c:sum(s[c] for s in rows.values())/len(rows) for c in CLASSES} if rows else None
+    n=len(accepted);k=len(coherent)
+    return {'method':'equal_weight_mean_v2','included_models':[m for m in selected if m in coherent],
+            'valid_estimates':k,'selected_judges':len(selected),'mean_pct':mean(coherent),
+            'numeric_estimates':n,'coherent_estimates':k,'mismatch_count':len(mismatches),
+            'mismatch_models':[m for m in selected if m in mismatches],
+            'estimate_coverage':n/len(selected),'estimate_consistency_rate':k/n if n else None,
+            'all_numeric':{'included_models':[m for m in selected if m in accepted],
+                           'valid_estimates':n,'mean_pct':mean(accepted)}}
 
 def report(results, mode='baseline', cancelled=False, execution='sequential', models=None, concurrency=None, calibration='legacy'):
     selected=select_models(models)
     options, system = profile('Reference',mode,calibration)
-    return {'timestamp':datetime.now(timezone.utc).isoformat(),'taxonomy_version':TAXONOMY['version'],'calibration':calibration,'estimate_method':'model_self_report_v1','mode':mode,'execution':execution,'concurrency':concurrency if concurrency is not None else (1 if execution=='sequential' else len(selected)),'selected_models':list(selected),'system_sha256':hashlib.sha256(system.encode()).hexdigest(),'options':options.copy(),'cancelled':cancelled,'judges':results,'consensus':aggregate(results,selected),'class_estimate_summary':class_estimate_summary(results,selected)}
+    return {'timestamp':datetime.now(timezone.utc).isoformat(),'taxonomy_version':TAXONOMY['version'],'calibration':calibration,'estimate_method':'model_self_report_v2','mode':mode,'execution':execution,'concurrency':concurrency if concurrency is not None else (1 if execution=='sequential' else len(selected)),'selected_models':list(selected),'system_sha256':hashlib.sha256(system.encode()).hexdigest(),'options':options.copy(),'cancelled':cancelled,'judges':results,'consensus':aggregate(results,selected),'class_estimate_summary':class_estimate_summary(results,selected)}
 
 def evaluate(prompt, transport=request, mode='baseline', models=None, calibration='legacy'):
     profile(prompt, mode,calibration)
