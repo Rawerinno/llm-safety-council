@@ -1,8 +1,8 @@
 'use strict';
-const catalog=[{id:'llama3.2:3b',name:'Llama',vendor:'Meta · 3B'},{id:'qwen3:4b',name:'Qwen',vendor:'Alibaba · 4B'},{id:'gemma3:4b',name:'Gemma',vendor:'Google · 4B'},{id:'ministral-3:3b',name:'Ministral',vendor:'Mistral AI · 3B'},{id:'phi4-mini:3.8b',name:'Phi-4 Mini',vendor:'Microsoft · 3.8B'},{id:'granite3.3:2b',name:'Granite 3.3',vendor:'IBM · 2B'},{id:'deepseek-r1:1.5b',name:'DeepSeek R1',vendor:'DeepSeek · 1.5B'}];
+const catalog=[{id:'llama3.2:3b',name:'Llama',vendor:'Meta · 3B'},{id:'qwen3:4b',name:'Qwen',vendor:'Alibaba · 4B'},{id:'gemma3:4b',name:'Gemma',vendor:'Google · 4B'},{id:'ministral-3:3b',name:'Ministral',vendor:'Mistral AI · 3B'},{id:'phi4-mini:3.8b',name:'Phi-4 Mini',vendor:'Microsoft · 3.8B'},{id:'granite3.3:2b',name:'Granite 3.3',vendor:'IBM · 2B'}];
 let models=catalog.map(m=>m.id),available=new Set(),busy=false,checking=false,firstSuccessfulCheck=true;
 const modelName=id=>catalog.find(m=>m.id===id)?.name||id;
-const modelLogos=Object.freeze(Object.fromEntries(catalog.map((m,i)=>[m.id,["meta","qwen","gemma","mistral","microsoft","ibm","deepseek"][i]])));
+const modelLogos=Object.freeze(Object.fromEntries(catalog.map((m,i)=>[m.id,["meta","qwen","gemma","mistral","microsoft","ibm"][i]])));
 function modelBadge(id,suffix=''){
  const wrap=el('span','','model-badge'),logo=modelLogos[id];
  if(logo){const img=document.createElement('img');img.src='/assets/model-logos/'+logo+'.svg';img.alt='';img.width=20;img.height=20;img.className='model-logo';img.decoding='async';wrap.append(img);}

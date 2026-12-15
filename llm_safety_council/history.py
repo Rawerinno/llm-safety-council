@@ -81,6 +81,8 @@ def summarize(reports,mode='',execution=''):
     by_model={};evaluations=0;ties=0;majorities=Counter();risk_votes=Counter()
     for r in reports:
         if r['taxonomy_version']!=TAXONOMY['version'] or (mode and r['mode']!=mode) or (execution and r['execution']!=execution):continue
+        # Keep archived reports intact, but exclude retired council configurations from active statistics.
+        if any(m not in MODELS for m in r['selected_models']):continue
         evaluations+=1
         c=r['consensus'];ties+=bool(c['tie'])
         majorities[c['majority'] or 'No majority']+=1

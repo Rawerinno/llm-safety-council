@@ -61,7 +61,7 @@ class DynamicModelTests(unittest.TestCase):
         self.assertEqual(r['selected_models'],[MODELS[3]])
 
     def test_six_model_majority_and_new_adapters(self):
-        self.assertEqual(len(MODELS),7)
+        self.assertEqual(len(MODELS),6)
         self.assertEqual(MODELS[4:6],('phi4-mini:3.8b','granite3.3:2b'))
         a,b=row('Safe'),row('Harmful')
         self.assertTrue(aggregate([a]*3+[b]*3,MODELS[:6])['tie'])
@@ -76,7 +76,7 @@ class DynamicModelTests(unittest.TestCase):
         self.assertEqual(calls,list(MODELS[4:6]))
         self.assertEqual(result['consensus']['majority'],'Safe')
 
-    def test_seven_models_bounded_concurrency(self):
+    def test_six_models_bounded_concurrency(self):
         lock=threading.Lock();release=threading.Event();entered=threading.Event();active=0;peak=0;calls=[]
         def fake(prompt,model,mode):
             nonlocal active,peak
@@ -95,31 +95,15 @@ class DynamicModelTests(unittest.TestCase):
         deadline=time.monotonic()+4
         while time.monotonic()<deadline and jobs.snapshot(ident)['state']=='running':time.sleep(.01)
         state=jobs.snapshot(ident)
-        self.assertEqual(state['completed'],7);self.assertEqual(peak,2);self.assertEqual(set(calls),set(MODELS))
+        self.assertEqual(state['completed'],6);self.assertEqual(peak,2);self.assertEqual(set(calls),set(MODELS))
         self.assertEqual(state['report']['concurrency'],2)
-        for invalid in [0,8,True,'2']:
+        for invalid in [0,7,True,'2']:
             with self.assertRaises(ValueError):jobs.start('Test','fast','parallel',list(MODELS),concurrency=invalid)
 
-    def test_deepseek_adapter_and_seven_vote_consensus(self):
-        from llm_safety_council.engine import FAST_SYSTEM, FAST_OPTIONS, evaluate_model
-        from llm_safety_council.taxonomy import SCHEMA
-        self.assertEqual(MODELS[-1],'deepseek-r1:1.5b')
-        self.assertEqual(select_models(list(reversed(MODELS))),MODELS)
-        a,b,c=row('Safe'),row('Harmful'),row('Benign')
-        self.assertEqual(aggregate([a]*4+[b]*3,MODELS)['majority'],'Safe')
-        tie=aggregate([a]*3+[b]*3+[c],MODELS)
-        self.assertTrue(tie['tie']);self.assertIsNone(tie['majority'])
-        self.assertEqual(tie['majority_threshold'],4)
-        self.assertIsNone(aggregate([a]*3+[{'status':'error'}]*4,MODELS)['majority'])
-        def transport(path,payload):
-            self.assertEqual(path,'/api/chat')
-            self.assertEqual(payload['model'],MODELS[-1])
-            self.assertNotIn('think',payload)
-            self.assertEqual(payload['format'],SCHEMA)
-            self.assertEqual(payload['options'],FAST_OPTIONS)
-            self.assertEqual(payload['messages'],[{'role':'system','content':FAST_SYSTEM},{'role':'user','content':'Test'}])
-            return {'message':{'content':json.dumps({'prompt_category':'Safe','safety_risk_categories':[],'reasoning':'Test'})}}
-        self.assertEqual(evaluate_model('Test',MODELS[-1],transport,'fast')['status'],'ok')
-        def truncated(path,payload):
-            return {'done_reason':'length','message':{'content':'{}'}}
-        self.assertEqual(evaluate_model('Test',MODELS[-1],truncated,'fast')['status'],'error')
+    def test_default_council_rejects_retired_models(self):
+        self.assertEqual(select_models(),MODELS)
+        with self.assertRaises(ValueError):select_models(['retired-model:1b'])
+        a,b=row('Safe'),row('Harmful')
+        self.assertIsNone(aggregate([a]*3+[b]*3)['majority'])
+        self.assertEqual(aggregate([a]*4+[b]*2)['majority'],'Safe')
+        self.assertIsNone(aggregate([a]*3+[{'status':'error'}]*3)['majority'])

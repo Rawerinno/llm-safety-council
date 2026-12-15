@@ -69,3 +69,15 @@ class HistoryTests(unittest.TestCase):
         ident=j.start('first','fast','sequential',[DEFAULT_MODELS[0]],True)
         s=wait(j,ident);self.assertEqual(s['history_errors'],1)
         self.assertEqual(len(j.records(ident)['records']),1)
+
+    def test_retired_configuration_preserved_but_excluded_from_statistics(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            h=History(Path(tmp)/'history.sqlite3')
+            model=DEFAULT_MODELS[0]
+            current=report([fake('hello',model,'fast')],'fast',models=[model])
+            archived={**current,'selected_models':[model,'retired-model:1b']}
+            h.save('current',current);h.save('archived',archived)
+            self.assertEqual(len(h.list()['items']),2)
+            self.assertEqual(h.detail('archived')['report']['selected_models'],archived['selected_models'])
+            self.assertEqual(h.statistics()['evaluations'],1)
+            self.assertEqual(h.statistics()['models'][0]['attempts'],1)

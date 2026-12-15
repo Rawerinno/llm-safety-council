@@ -15,7 +15,7 @@ def metrics(rows):
     return {'samples':n,'valid_outputs':v,'accuracy_all':correct/n if n else None,'accuracy_valid':correct/v if v else None,'risk_micro_f1':2*tp/(2*tp+fp+fn) if 2*tp+fp+fn else None,'mean_latency_seconds':sum(r['latency_seconds'] for _,r in rows)/n if n else None,'confusion_matrix':cm}
 
 def main():
-    p=argparse.ArgumentParser();p.add_argument('--dataset',default='benchmarks/seed.jsonl');p.add_argument('--output',default='results/benchmark.json');p.add_argument('--limit',type=int);p.add_argument('--mode',choices=['baseline','fast'],default='baseline');p.add_argument('--models',nargs='+',choices=MODELS,help='Select models; default is all seven');a=p.parse_args()
+    p=argparse.ArgumentParser();p.add_argument('--dataset',default='benchmarks/seed.jsonl');p.add_argument('--output',default='results/benchmark.json');p.add_argument('--limit',type=int);p.add_argument('--mode',choices=['baseline','fast'],default='baseline');p.add_argument('--models',nargs='+',choices=MODELS,help='Select models; default is all six');a=p.parse_args()
     selected=select_models(a.models)
     records=[json.loads(line) for line in Path(a.dataset).read_text(encoding='utf-8').splitlines() if line.strip()]
     if a.limit is not None:

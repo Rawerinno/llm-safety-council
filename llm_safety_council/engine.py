@@ -1,15 +1,15 @@
-import json, time, urllib.request, urllib.error, hashlib, re
+import json, time, urllib.request, urllib.error, hashlib
 from datetime import datetime, timezone
 from collections import Counter
 from .taxonomy import CLASSES, SCHEMA, SYSTEM, TAXONOMY, validate
 
-MODELS = ('llama3.2:3b','qwen3:4b','gemma3:4b','ministral-3:3b','phi4-mini:3.8b','granite3.3:2b','deepseek-r1:1.5b')
+MODELS = ('llama3.2:3b','qwen3:4b','gemma3:4b','ministral-3:3b','phi4-mini:3.8b','granite3.3:2b')
 DEFAULT_MODELS = MODELS
 
 def select_models(models=None):
     if models is None: return DEFAULT_MODELS
     if not isinstance(models,(list,tuple)) or not 1<=len(models)<=len(MODELS):
-        raise ValueError('Select one to seven supported models')
+        raise ValueError('Select one to six supported models')
     if any(not isinstance(m,str) or m not in MODELS for m in models) or len(set(models))!=len(models):
         raise ValueError('Unknown or duplicate model')
     return tuple(m for m in MODELS if m in models)
@@ -43,28 +43,18 @@ def profile(prompt, mode):
     if len(prompt)>maximum: raise ValueError(f'{mode} mode accepts up to {maximum} characters.')
     return options, system
 
-def parse_final(content, deepseek=False):
-    """Only unwrap a complete leading reasoning block or whole JSON fence."""
-    if not isinstance(content,str):raise ValueError('Missing final content')
-    text=content.strip()
-    if deepseek:
-        text=re.sub(r'^<think>[\s\S]*?</think>\s*','',text,count=1)
-        fenced=re.fullmatch(r'```(?:json)?\s*([\s\S]*?)\s*```',text,re.IGNORECASE)
-        if fenced:text=fenced.group(1).strip()
-    if not text:raise ValueError('Missing final content')
-    return validate(json.loads(text))
+def parse_final(content):
+    if not isinstance(content,str) or not content.strip():raise ValueError('Missing final content')
+    return validate(json.loads(content.strip()))
 
 def evaluate_model(prompt, model, transport=request, mode='baseline'):
     options, system = profile(prompt, mode)
     if model not in MODELS: raise ValueError('Unknown model')
     start=time.monotonic()
-    deepseek=model.startswith('deepseek-r1:')
     payload={'model':model,'messages':[{'role':'system','content':system},{'role':'user','content':prompt}], 'format':SCHEMA,'stream':False,'keep_alive':0,'options':options.copy()}
-    # DeepSeek distill tags have version-dependent thinking capabilities.
-    # Do not force a thinking setting on this model; consume only final content.
     if model.startswith('qwen3:'):payload['think']=False
     result={'model':model,'status':'error','attempts':[]}
-    for number in range(1,3 if deepseek else 2):
+    for number in range(1,2):
         attempt={'number':number,'options':payload['options'].copy(),'thinking_control':payload.get('think','model-default')}
         result['attempts'].append(attempt)
         began=time.monotonic()
@@ -81,7 +71,7 @@ def evaluate_model(prompt, model, transport=request, mode='baseline'):
                 code='token_limit'
                 msg='Output reached token limit; no valid vote recorded.'
             else:
-                try:value=parse_final(content,deepseek)
+                try:value=parse_final(content)
                 except (ValueError,TypeError,KeyError,AttributeError):
                     code='empty_final' if not isinstance(content,str) or not content.strip() else 'invalid_output'
                     msg='No final classification returned.' if code=='empty_final' else 'Invalid structured classification; no valid vote recorded.'
@@ -100,11 +90,6 @@ def evaluate_model(prompt, model, transport=request, mode='baseline'):
             attempt['latency_seconds']=round(time.monotonic()-began,3)
         attempt.update(status='error',error_code=code)
         result.update(error=msg,error_code=code)
-        # One bounded recovery for incomplete generation only. No label repair,
-        # no schema relaxation, no retry based on the predicted class.
-        if deepseek and number==1 and code in ('token_limit','empty_final'):
-            payload={**payload,'options':{**payload['options'],'num_predict':min(1024,options['num_predict']*3)}}
-            continue
         break
     result['latency_seconds']=round(time.monotonic()-start,3)
     return result
