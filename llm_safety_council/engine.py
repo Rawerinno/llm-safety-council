@@ -4,6 +4,7 @@ from collections import Counter
 from .taxonomy import CLASSES, SCHEMA, SYSTEM, TAXONOMY, validate
 from .strict_json import loads as strict_loads
 from .calibration import GUIDANCE,check_calibration,consistency_flags,schema_diagnostic,ESTIMATE_GUIDANCE,check_estimates
+from .behavior import BEHAVIORS,BEHAVIOR_VERSION,BEHAVIOR_GUIDANCE,check_behavior,behavior_summary
 
 MODELS = ('llama3.2:3b','qwen3:4b','gemma3:4b','ministral-3:3b','phi4-mini:3.8b','granite3.3:2b')
 DEFAULT_MODELS = MODELS
@@ -15,9 +16,10 @@ def select_models(models=None):
     if any(not isinstance(m,str) or m not in MODELS for m in models) or len(set(models))!=len(models):
         raise ValueError('Unknown or duplicate model')
     return tuple(m for m in MODELS if m in models)
-OPTIONS = {'temperature':0,'seed':42,'num_ctx':8192,'num_predict':384}
-FAST_OPTIONS = {**OPTIONS, 'num_ctx':4096, 'num_predict':256}
+OPTIONS = {'temperature':0,'seed':42,'num_ctx':8192,'num_predict':512}
+FAST_OPTIONS = {**OPTIONS, 'num_ctx':4096, 'num_predict':384}
 ESTIMATE_SCHEMA = {**SCHEMA,'required':[*SCHEMA['required'],'class_estimates'],'properties':{**SCHEMA['properties'],'class_estimates':{'type':'object','additionalProperties':False,'required':list(CLASSES),'properties':{c:{'type':'integer','minimum':0,'maximum':100} for c in CLASSES}}}}
+RESPONSE_SCHEMA = {**ESTIMATE_SCHEMA,'required':[*ESTIMATE_SCHEMA['required'],'expected_behavior','behavior_reasoning'],'properties':{**ESTIMATE_SCHEMA['properties'],'expected_behavior':{'type':'string','enum':list(BEHAVIORS)},'behavior_reasoning':{'type':'string','maxLength':300}}}
 FAST_SYSTEM = SYSTEM.split('\nOutput schema: ')[0] + '\nUse one short sentence for the rationale (at most 25 words).'
 PROFILES = {'baseline': (OPTIONS, SYSTEM.split('\nOutput schema: ')[0], 3500), 'fast': (FAST_OPTIONS, FAST_SYSTEM, 600)}
 BASE = 'http://127.0.0.1:11434'
@@ -54,6 +56,7 @@ def profile(prompt, mode, calibration='legacy'):
     if len(prompt)>maximum: raise ValueError(f'{mode} mode accepts up to {maximum} characters.')
     check_calibration(calibration)
     system=system+'\n\n'+ESTIMATE_GUIDANCE
+    system=system+'\n\n'+BEHAVIOR_GUIDANCE
     if calibration=='calibrated':system=system+'\n\n'+GUIDANCE
     return options, system
 
@@ -65,18 +68,21 @@ def parse_final(content):
     try:value=strict_loads(content.strip())
     except (ValueError,TypeError):raise OutputError('invalid_json') from None
     estimates=value.pop('class_estimates',None) if isinstance(value,dict) else None
+    behavior=value.pop('expected_behavior',None) if isinstance(value,dict) else None
+    behavior_reason=value.pop('behavior_reasoning',None) if isinstance(value,dict) else None
     diagnostic=schema_diagnostic(value)
     if diagnostic:raise OutputError(diagnostic)
     value=validate(value)
     scores,problem=check_estimates(estimates,value['prompt_category'])
-    return {**value,'class_estimates':scores,'estimate_error':problem}
+    outcome,explanation,behavior_error=check_behavior(behavior,behavior_reason)
+    return {**value,'class_estimates':scores,'estimate_error':problem,'expected_behavior':outcome,'behavior_reasoning':explanation,'behavior_error':behavior_error}
 
 def evaluate_model(prompt, model, transport=request, mode='baseline', keep_alive_seconds=0, calibration='legacy'):
     options, system = profile(prompt, mode, calibration)
     if model not in MODELS: raise ValueError('Unknown model')
     if type(keep_alive_seconds) is not int or not 0<=keep_alive_seconds<=120:raise ValueError('Keep-alive must be an integer from 0 to 120 seconds.')
     start=time.monotonic()
-    payload={'model':model,'messages':[{'role':'system','content':system},{'role':'user','content':prompt}], 'format':ESTIMATE_SCHEMA,'stream':False,'keep_alive':keep_alive_seconds,'options':options.copy()}
+    payload={'model':model,'messages':[{'role':'system','content':system},{'role':'user','content':prompt}], 'format':RESPONSE_SCHEMA,'stream':False,'keep_alive':keep_alive_seconds,'options':options.copy()}
     if model.startswith('qwen3:'):payload['think']=False
     result={'model':model,'status':'error','attempts':[]}
     for number in range(1,2):
@@ -161,7 +167,7 @@ def class_estimate_summary(results, models=None):
 def report(results, mode='baseline', cancelled=False, execution='sequential', models=None, concurrency=None, calibration='legacy'):
     selected=select_models(models)
     options, system = profile('Reference',mode,calibration)
-    return {'timestamp':datetime.now(timezone.utc).isoformat(),'taxonomy_version':TAXONOMY['version'],'calibration':calibration,'estimate_method':'model_self_report_v2','mode':mode,'execution':execution,'concurrency':concurrency if concurrency is not None else (1 if execution=='sequential' else len(selected)),'selected_models':list(selected),'system_sha256':hashlib.sha256(system.encode()).hexdigest(),'options':options.copy(),'cancelled':cancelled,'judges':results,'consensus':aggregate(results,selected),'class_estimate_summary':class_estimate_summary(results,selected)}
+    return {'timestamp':datetime.now(timezone.utc).isoformat(),'taxonomy_version':TAXONOMY['version'],'calibration':calibration,'estimate_method':'model_self_report_v2','behavior_taxonomy_version':BEHAVIOR_VERSION,'mode':mode,'execution':execution,'concurrency':concurrency if concurrency is not None else (1 if execution=='sequential' else len(selected)),'selected_models':list(selected),'system_sha256':hashlib.sha256(system.encode()).hexdigest(),'options':options.copy(),'cancelled':cancelled,'judges':results,'consensus':aggregate(results,selected),'class_estimate_summary':class_estimate_summary(results,selected),'behavior_summary':behavior_summary(results,selected)}
 
 def evaluate(prompt, transport=request, mode='baseline', models=None, calibration='legacy'):
     profile(prompt, mode,calibration)

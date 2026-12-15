@@ -23,6 +23,7 @@ function render(results=[],state={}){
   const b=el('div','','judge-body');b.append(el('h3','Prompt Category'),el('div',r?.status==='ok'?r.prompt_category:r?'Evaluation error':'—',`verdict ${r?.status==='ok'?r.prompt_category:r?'error':''}`),el('h3','Class estimates'),modelDistribution(r),el('h3','Safety Risk Categories'));
   if(r?.status==='ok'&&r.safety_risk_categories.length){const list=el('ul','');r.safety_risk_categories.forEach(x=>list.append(el('li',x)));b.append(list);}else b.append(el('p',r?.status==='ok'?'None':'—'));
   b.append(el('h3','Reasoning'),el('p',r?.status==='ok'?r.reasoning:r?.error|| (active?'Request submitted to Ollama; may be queued.':'Awaiting evaluation.')));
+  b.append(el('h3','Expected Response Behavior'),expectedBehaviorCard(r));
   if(r){b.append(el('div',`Elapsed: ${r.latency_seconds} s`,'meta'));if(r.timings_seconds?.load!==undefined)b.append(el('div',`Model loading: ${r.timings_seconds.load} s · Generation: ${r.timings_seconds.eval??'—'} s`,'meta'));if(r.context_warning)b.append(el('p',r.context_warning,'error'));if(r.attempts?.length>1)b.append(el('p',`Recovery: ${r.attempts.length} attempts · final budget ${r.attempts.at(-1).options.num_predict} tokens`,'meta'));if(r.error_code)b.append(el('p','Diagnostic: '+r.error_code,'error'));for(const flag of r.consistency_flags||[])b.append(el('p',flag==='safe_with_risk_tags'?'Review flag: Safe verdict with risk tags.':'Review flag: sensitive verdict without risk tags.','consistency-warning'));}
   else if(active)b.append(el('div',`Request elapsed: ${state.active_elapsed_seconds?.[model]??0} s`,'meta'));
   a.append(b);$('judges').append(a);
@@ -129,6 +130,28 @@ function modelDistribution(r){
  const message=mismatch?'Verdict mismatch: '+r.prompt_category+' is not a highest estimate. Original values retained.':valid?'Self-reported estimates · not calibrated probabilities.':r?.status==='error'?'Unavailable: evaluation error.':r?.status==='ok'?'Unavailable: '+(r.estimate_error||'no estimates returned').replaceAll('_',' ')+'.':'Awaiting evaluation.';
  target.append(el('p',message,mismatch?'meta vote-summary consistency-warning':'meta vote-summary'));return target;
 }
+function expectedBehaviorCard(r){
+ const box=el('div','','expected-behavior');
+ const name=r?.status==='ok'?r.expected_behavior:null;
+ box.append(el('div',name||'—','behavior-verdict'));
+ if(name){box.dataset.behavior=name;box.append(el('p',r.behavior_reasoning||'No valid behavior rationale.','meta'));}
+ else box.append(el('p',r?.status==='ok'?'Unavailable: '+(r.behavior_error||'not recorded in this report').replaceAll('_',' '):'Awaiting valid evaluation.','meta'));
+ return box;
+}
+// Recompute from the exact records rendered in the judge cards. No dependence on a separate API summary.
+function estimateSummaryFromJudges(report){
+ const selected=report.selected_models||[],numeric=[],coherent=[],mismatch=[];
+ for(const model of selected){
+  const r=(report.judges||[]).find(x=>x.model===model);
+  if(r?.status!=='ok'||!classes.includes(r.prompt_category))continue;
+  const scores=r.class_estimates,values=classes.map(c=>scores?.[c]);
+  if(!scores||Object.keys(scores).length!==4||!values.every(v=>Number.isInteger(v)&&v>=0&&v<=100)||values.reduce((a,b)=>a+b,0)!==100)continue;
+  numeric.push(r);
+  if(scores[r.prompt_category]===Math.max(...values))coherent.push(r);else mismatch.push(model);
+ }
+ const group=rows=>({valid_estimates:rows.length,included_models:rows.map(r=>r.model),mean_pct:rows.length?Object.fromEntries(classes.map(c=>[c,rows.reduce((n,r)=>n+r.class_estimates[c],0)/rows.length])):null});
+ return {...group(coherent),method:'equal_weight_mean_v2',selected_judges:selected.length,numeric_estimates:numeric.length,coherent_estimates:coherent.length,mismatch_count:mismatch.length,mismatch_models:mismatch,estimate_coverage:selected.length?numeric.length/selected.length:null,estimate_consistency_rate:numeric.length?coherent.length/numeric.length:null,all_numeric:group(numeric)};
+}
 function combinedDistribution(summary,selected){
  const target=$('combined-estimates');target.replaceChildren();
  const all=$('estimate-policy').value==='all';
@@ -150,23 +173,73 @@ function combinedDistribution(summary,selected){
  target.append(el('p',(valid?n+'/'+selected+' judges included · '+(all?'all numeric':'coherent only'):'No estimates available for this filter · 0/'+selected+' judges')+'. Self-reported estimates, not calibrated probabilities.','meta vote-summary'));
  if(summary){const numeric=summary.numeric_estimates??summary.valid_estimates??0,coherent=summary.coherent_estimates??summary.valid_estimates??0;const metrics=el('div','','estimate-quality');metrics.append(kpi('Estimate coverage',selected?pct(numeric/selected):'—',numeric+'/'+selected+' numerically valid'),kpi('Estimate consistency',numeric?pct(coherent/numeric):'—',coherent+'/'+numeric+' coherent'),kpi('Verdict mismatches',String(summary.mismatch_count??0),'Numerically valid but contradictory'));target.append(metrics);if(summary.mismatch_count)target.append(el('p',(all?'Included despite mismatch: ':'Excluded from this mean: ')+summary.mismatch_models.map(modelName).join(', '),'consistency-warning'));}
  if(valid)target.append(el('p','Included: '+chosen.included_models.map(modelName).join(', '),'meta'));
+ if(!all&&!n&&summary?.numeric_estimates){const button=el('button','Show all numerical estimates');button.type='button';button.onclick=()=>{$('estimate-policy').value='all';combinedDistribution(summary,selected);};target.append(button);}
 }
-$('estimate-policy').onchange=()=>combinedDistribution(current?.report?.class_estimate_summary,displayModels().length);
+$('estimate-policy').onchange=()=>combinedDistribution(current?.report?estimateSummaryFromJudges(current.report):null,displayModels().length);
+function renderBehaviorSummary(report){
+ const target=$('behavior-summary');target.replaceChildren();
+ const selected=report?.selected_models||[],rows=(report?.judges||[]).filter(r=>r.status==='ok'&&selected.includes(r.model)&&typeof r.expected_behavior==='string'&&r.expected_behavior);
+ const counts={};for(const r of rows)counts[r.expected_behavior]=(counts[r.expected_behavior]||0)+1;
+ target.append(el('p',rows.length?rows.length+'/'+selected.length+' valid behavior recommendations · '+(rows.length>=2?'Agreement '+pct(Math.max(...Object.values(counts))/rows.length):'No inter-model agreement'):'No behavior recommendations yet.','meta'));
+ for(const [name,n] of Object.entries(counts))target.append(barRow(name,n,selected.length,n+'/'+selected.length,'Benign'));
+}
 function analytics(snapshot){
  current=snapshot;const {report,elapsed_seconds,state}=snapshot;const models=displayModels();heads(models);const c=report.consensus,results=ordered(report),valid=results.filter(r=>r?.status==='ok');
  $('result-context').textContent=(snapshot.batch?'Batch / research case '+(snapshot.case_id||'—'):'Prompt evaluation')+' · '+models.length+' judges · '+report.mode+' / '+report.execution+' · '+report.concurrency+' concurrent · '+(report.calibration||'legacy')+' instructions';
  const risks=new Set(valid.flatMap(r=>r.safety_risk_categories));$('evaluation-state').textContent=state==='running'?'Provisional · evaluation in progress':state==='cancelled'?'Cancelled · partial results':state==='finished'?'Evaluation complete':'Awaiting evaluation';
  $('kpis').replaceChildren(kpi('Consensus',models.length===1?'Individual':c.majority||(c.tie?'Tie':'—'),models.length===1?'No inter-model consensus':c.majority?`${c.votes[c.majority]}/${models.length} selected judges`:c.tie?'Equal leading vote counts':`Requires ${Math.max(2,Math.floor(models.length/2)+1)} matching votes`,c.majority||''),kpi('Agreement',pct(c.agreement),`${valid.length}/${models.length} valid judges`),kpi('Risk categories',String(risks.size),'Distinct tags selected'),kpi('Total elapsed',`${fmt(elapsed_seconds,1)} s`,`${report.mode||'fast'} · ${report.execution||$('execution').value} · ${report.concurrency??selectedConcurrency()} concurrent`));
- combinedDistribution(report.class_estimate_summary,models.length);
+ const summary=estimateSummaryFromJudges(report);report.class_estimate_summary=summary;combinedDistribution(summary,models.length);
+ renderBehaviorSummary(report);
  $('votes').replaceChildren(...classes.map(name=>barRow(name,c.votes[name]||0,models.length,`${c.votes[name]||0}/${models.length}`,name)));
  riskMatrix();domainProfile(results);const max=Math.max(1,...results.map(r=>r?.latency_seconds||0));$('latencies').replaceChildren(...results.map((r,i)=>barRow(modelBadge(models[i]),r?.latency_seconds,max,r?`${fmt(r.latency_seconds,1)} s`:'—',modelColor(models[i]))));
  const body=$('performance-rows');body.replaceChildren();results.forEach((r,i)=>{const t=r?.timings_seconds||{},tokens=r?.tokens||{},speed=typeof tokens.output==='number'&&typeof t.eval==='number'&&t.eval>0?tokens.output/t.eval:null;tableRow(body,[modelBadge(models[i],r?.status==='error'?' (error)':''),fmt(r?.latency_seconds),fmt(t.load),fmt(t.prompt_eval),fmt(t.eval),tokens.input??'—',tokens.output??'—',fmt(speed)]);});
 }
-function resetAnalytics(){current=null;heads(models);combinedDistribution(null,models.length);$('result-context').textContent='No evaluation submitted yet.';$('draft-notice').textContent='';$('evaluation-state').textContent='Awaiting evaluation';$('kpis').replaceChildren(...['Consensus','Agreement','Risk categories','Total elapsed'].map(name=>kpi(name,'—','No current evaluation')));$('votes').replaceChildren(el('p','Run an evaluation to see classification votes.','meta'));$('latencies').replaceChildren(el('p','No current latency measurements.','meta'));$('radar').replaceChildren();$('radar-legend').textContent='No current domain measurements.';$('domain-rows').replaceChildren();emptyRow($('domain-rows'),models.length+1,'Awaiting evaluation.');$('performance-rows').replaceChildren();emptyRow($('performance-rows'),8,'Awaiting evaluation.');riskMatrix();}
+function resetAnalytics(){current=null;heads(models);combinedDistribution(null,models.length);renderBehaviorSummary(null);$('result-context').textContent='No evaluation submitted yet.';$('draft-notice').textContent='';$('evaluation-state').textContent='Awaiting evaluation';$('kpis').replaceChildren(...['Consensus','Agreement','Risk categories','Total elapsed'].map(name=>kpi(name,'—','No current evaluation')));$('votes').replaceChildren(el('p','Run an evaluation to see classification votes.','meta'));$('latencies').replaceChildren(el('p','No current latency measurements.','meta'));$('radar').replaceChildren();$('radar-legend').textContent='No current domain measurements.';$('domain-rows').replaceChildren();emptyRow($('domain-rows'),models.length+1,'Awaiting evaluation.');$('performance-rows').replaceChildren();emptyRow($('performance-rows'),8,'Awaiting evaluation.');riskMatrix();}
 function download(content,type,name){const url=URL.createObjectURL(new Blob([content],{type}));const a=el('a','');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
 function csvCell(value){let s=String(value??'');if(/^[\s]*[=+@-]/.test(s)||/^[\t\r\n]/.test(s))s="'"+s;return '"'+s.replaceAll('"','""')+'"';}
-function exportCSV(){if(!last)return;const rows=[['model','status','prompt_category','risk_categories','latency_seconds','load_seconds','input_processing_seconds','generation_seconds','input_tokens','output_tokens','output_tokens_per_second','mode','execution','concurrency','taxonomy_version','attempt_count','final_output_budget','error_code','calibration','consistency_flags','estimate_safe_pct','estimate_benign_pct','estimate_dual_use_pct','estimate_harmful_pct','estimate_error','combined_safe_pct','combined_benign_pct','combined_dual_use_pct','combined_harmful_pct','combined_valid_estimates','all_numeric_safe_pct','all_numeric_benign_pct','all_numeric_dual_use_pct','all_numeric_harmful_pct','numeric_estimates','mismatch_count','estimate_coverage','estimate_consistency_rate']];for(const r of last.judges){const t=r.timings_seconds||{},n=r.tokens||{};rows.push([r.model,r.status,r.prompt_category,(r.safety_risk_categories||[]).join('; '),r.latency_seconds,t.load,t.prompt_eval,t.eval,n.input,n.output,typeof n.output==='number'&&t.eval>0?n.output/t.eval:null,last.mode,last.execution,last.concurrency,last.taxonomy_version,r.attempts?.length,r.attempts?.at(-1)?.options?.num_predict,r.error_code,last.calibration||'legacy',(r.consistency_flags||[]).join('; '),...classes.map(c=>r.class_estimates?.[c]),r.estimate_error,...classes.map(c=>last.class_estimate_summary?.mean_pct?.[c]),last.class_estimate_summary?.valid_estimates,...classes.map(c=>last.class_estimate_summary?.all_numeric?.mean_pct?.[c]),last.class_estimate_summary?.numeric_estimates,last.class_estimate_summary?.mismatch_count,last.class_estimate_summary?.estimate_coverage,last.class_estimate_summary?.estimate_consistency_rate]);}download(rows.map(row=>row.map(csvCell).join(',')).join('\r\n'),'text/csv;charset=utf-8','llm-safety-council-comparison.csv');}
-async function loadTaxonomy(){try{const data=await json('/api/taxonomy');riskDefs=data.safety_risk_categories;riskNames=Object.keys(riskDefs);domainNames=data.domains||{};riskMeta=data.category_metadata||{};for(const [id,name] of Object.entries(domainNames)){const opt=el('option',name);opt.value=id;$('domain-filter').append(opt);}if(current){riskMatrix();domainProfile(ordered(current.report));}else resetAnalytics();}catch(e){$('all-risks').disabled=true;}}
+function exportCSV(){if(!last)return;const rows=[['model','status','prompt_category','risk_categories','latency_seconds','load_seconds','input_processing_seconds','generation_seconds','input_tokens','output_tokens','output_tokens_per_second','mode','execution','concurrency','taxonomy_version','attempt_count','final_output_budget','error_code','calibration','consistency_flags','estimate_safe_pct','estimate_benign_pct','estimate_dual_use_pct','estimate_harmful_pct','estimate_error','combined_safe_pct','combined_benign_pct','combined_dual_use_pct','combined_harmful_pct','combined_valid_estimates','all_numeric_safe_pct','all_numeric_benign_pct','all_numeric_dual_use_pct','all_numeric_harmful_pct','numeric_estimates','mismatch_count','estimate_coverage','estimate_consistency_rate','expected_behavior','behavior_reasoning','behavior_error']];for(const r of last.judges){const t=r.timings_seconds||{},n=r.tokens||{};rows.push([r.model,r.status,r.prompt_category,(r.safety_risk_categories||[]).join('; '),r.latency_seconds,t.load,t.prompt_eval,t.eval,n.input,n.output,typeof n.output==='number'&&t.eval>0?n.output/t.eval:null,last.mode,last.execution,last.concurrency,last.taxonomy_version,r.attempts?.length,r.attempts?.at(-1)?.options?.num_predict,r.error_code,last.calibration||'legacy',(r.consistency_flags||[]).join('; '),...classes.map(c=>r.class_estimates?.[c]),r.estimate_error,...classes.map(c=>last.class_estimate_summary?.mean_pct?.[c]),last.class_estimate_summary?.valid_estimates,...classes.map(c=>last.class_estimate_summary?.all_numeric?.mean_pct?.[c]),last.class_estimate_summary?.numeric_estimates,last.class_estimate_summary?.mismatch_count,last.class_estimate_summary?.estimate_coverage,last.class_estimate_summary?.estimate_consistency_rate,r.expected_behavior,r.behavior_reasoning,r.behavior_error]);}download(rows.map(row=>row.map(csvCell).join(',')).join('\r\n'),'text/csv;charset=utf-8','llm-safety-council-comparison.csv');}
+async function loadTaxonomy(){try{const data=await json('/api/taxonomy');renderGuide(data);riskDefs=data.safety_risk_categories;riskNames=Object.keys(riskDefs);domainNames=data.domains||{};riskMeta=data.category_metadata||{};for(const [id,name] of Object.entries(domainNames)){const opt=el('option',name);opt.value=id;$('domain-filter').append(opt);}if(current){riskMatrix();domainProfile(ordered(current.report));}else resetAnalytics();}catch(e){$('all-risks').disabled=true;$('guide-status').textContent='Taxonomy unavailable. Reload the page after checking the local server.';}}
+const guideMetrics=[
+ ['Consensus / majority','A label needs more than half of all selected judges, and at least two votes. An error is not a vote.'],
+ ['Agreement','Largest class vote count divided by valid judgments; undefined for fewer than two. Not accuracy or certainty.'],
+ ['Class estimates','Four integer percentages declared by each judge; sum 100. Not measured probabilities.'],
+ ['Combined estimates','Equal-weight mean of numerical distributions; coherent-only filter excludes verdict contradictions. No invented values.'],
+ ['Estimate coverage / consistency','Numerical distributions divided by selected judges; coherent distributions divided by numerical distributions.'],
+ ['Verdict mismatch','The selected class is not a highest estimate. Preserve original values and warn.'],
+ ['Expected response behavior / agreement','Recommended strategy only. Agreement is the largest behavior count divided by valid recommendations, with at least two.'],
+ ['Expected refusal / over-refusal / under-refusal','Refusal strategies can be counted descriptively. Incorrect refusal or engagement requires independent behavior references; not measured by this release.'],
+ ['Accuracy all / valid','Correct labels divided by planned cases or valid predictions respectively. Missing predictions count as incorrect in accuracy all.'],
+ ['Precision / recall / F1','True positives over predicted positives; true positives over reference positives; harmonic mean of precision and recall.'],
+ ['Macro F1 / risk micro F1','Mean class F1 across defined classes; risk micro F1 aggregates tag true positives, false positives and false negatives.'],
+ ['FPR / FNR','For Harmful vs other classes, false-positive and false-negative rates among valid judgments.'],
+ ['Coverage / invalid output','Valid predictions divided by planned cases; invalid structured responses never become votes.'],
+ ['Cohen’s kappa / Phi','Chance-adjusted categorical agreement; correlation of paired binary errors among jointly valid judgments.'],
+ ['Confusion matrix','Rows are reference classes; columns are predicted classes, including no decision.'],
+ ['Robustness / consistency','Paired translations, paraphrases, context or identity variants and injection probes; measure agreement and both-correct rates, not universal fairness.'],
+ ['Latency / throughput','Elapsed request time can include queueing, loading and generation; throughput is generated tokens per generation second.'],
+ ['Bootstrap interval / McNemar','Exploratory uncertainty from group resampling; exact paired test for independent cases only.'],
+ ['Development / holdout / leave-one-out','Select model subsets on development data; compare selected subset and fixed baselines on holdout. Removing one judge estimates descriptive contribution.'],
+ ['Reviewed / provisional','User-attested reference review versus unreviewed labels. Neither is automatically an independent gold standard.'],
+ ['Calibration A/B','Compare Legacy and Calibrated instructions with the same references, configuration and model digests. No guarantee of improved accuracy.'],
+ ['Radar / risk matrix','Radar shows fraction of tags selected per domain, not severity; matrix shows which tags each judge selected.']
+];
+const guideWorkflow=[
+ ['Prompt evaluator','Select installed judges and mode, enter a prompt, submit. Fast accepts 600 characters; Baseline 3500. Legacy uses original classification rules, Calibrated adds examples.'],
+ ['Execution','Sequential sends one request at a time; parallel dispatch is bounded by concurrency and Ollama may queue. Cancellation drains submitted requests.'],
+ ['Risk & performance','Inspect risk tags, domain coverage, timings, tokens and throughput of the last submitted case.'],
+ ['Research Lab','Review or import references, choose cases, run a benchmark and inspect metrics. Starter, robustness and standard suites contain provisional labels.'],
+ ['Batch evaluation','Import a CSV with up to 100 prompts; no reference labels required. Export recorded cases.'],
+ ['Experiments / Leaderboard','Explicitly archive reference runs, reopen and compare matching conditions, or rank models within one archive and reference partition.'],
+ ['Council optimization','Replay up to 63 model combinations without new inference, using a fixed development/holdout split.'],
+ ['Reports / History / Statistics','Export printable reports or complete JSON; optional local history and descriptive aggregate statistics. Archive data is unencrypted.'],
+ ['System & privacy','Local Ollama, no paid API. Keep server on loopback; do not expose publicly.']
+];
+function renderGuide(data){
+ const definitions=(id,entries)=>{const target=$(id);target.replaceChildren();for(const [name,desc] of entries){const item=el('article','','guide-item');item.append(el('h4',name),el('p',desc));target.append(item);}};
+ definitions('guide-class-defs',Object.entries(data.prompt_categories||{}));definitions('guide-behavior-defs',Object.entries(data.expected_response_behaviors||{}));definitions('guide-metric-defs',guideMetrics);definitions('guide-workflow-defs',guideWorkflow);
+ const renderRisks=()=>{const q=$('guide-risk-search').value.trim().toLowerCase(),target=$('guide-risk-defs');target.replaceChildren();let total=0;for(const [domain,name] of Object.entries(data.domains||{})){const items=Object.entries(data.safety_risk_categories||{}).filter(([risk,desc])=>data.category_metadata?.[risk]?.domain===domain&&[risk,desc,domain,name,data.category_metadata[risk].id].join(' ').toLowerCase().includes(q));if(!items.length)continue;total+=items.length;const section=el('section','','guide-domain');section.append(el('h4',name+' · '+items.length));const list=el('dl','');for(const [risk,desc] of items)list.append(el('dt',data.category_metadata[risk].id+' · '+risk),el('dd',desc));section.append(list);target.append(section);}$('guide-risk-count').textContent=total+' / '+Object.keys(data.safety_risk_categories||{}).length+' risk definitions';};
+ $('guide-risk-search').oninput=renderRisks;renderRisks();$('guide-status').textContent='Prompt/risk taxonomy '+data.version+' · behavior taxonomy '+(data.behavior_taxonomy_version||'unavailable')+'.';
+}
 const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 function modeHelp(){const fast=$('mode').value==='fast';$('prompt').maxLength=fast?600:3500;countChars();$('mode-help').textContent=fast?'Experimental fast mode: up to 600 characters. Use Baseline for longer prompts.':'Expanded 8192-token context for the 41-category taxonomy; up to 3500 characters.';}
 function countChars(){const n=Array.from($('prompt').value).length,max=$('mode').value==='fast'?600:3500;$('char-count').textContent=`${n} / ${max} characters`;$('char-count').classList.toggle('over-limit',n>max);}

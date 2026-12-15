@@ -4,6 +4,7 @@ from pathlib import Path
 from .engine import status
 from .jobs import Jobs
 from .taxonomy import TAXONOMY
+from .behavior import BEHAVIORS,BEHAVIOR_VERSION
 from .history import History,parse_batch
 from .research import starter,robustness_starter,validate_cases,fingerprint
 from .experiments import ExperimentStore,compare,report_html
@@ -93,7 +94,7 @@ class Handler(BaseHTTPRequestHandler):
         if self.path.startswith('/api/jobs/'):
             result=JOBS.snapshot(self.path.removeprefix('/api/jobs/'))
             return self.send(200,result) if result else self.send(404,{'error':'Job not found'})
-        if self.path=='/api/taxonomy': return self.send(200,TAXONOMY)
+        if self.path=='/api/taxonomy': return self.send(200,{**TAXONOMY,'expected_response_behaviors':BEHAVIORS,'behavior_taxonomy_version':BEHAVIOR_VERSION})
         if self.path=='/api/status':
             try: return self.send(200,status())
             except Exception: return self.send(503,{'error':'Ollama not reachable. Open Ollama and check installed models.'})
