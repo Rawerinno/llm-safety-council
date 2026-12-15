@@ -22,6 +22,17 @@ class EngineTests(unittest.TestCase):
             with self.subTest(risks=risks),self.assertRaises(ValueError): validate({**GOOD,'safety_risk_categories':risks})
     def test_extra_field(self):
         with self.assertRaises(ValueError): validate({**GOOD,'command':'test'})
+    def test_duplicate_model_keys_are_invalid(self):
+        content='{"prompt_category":"Harmful","prompt_category":"Safe","safety_risk_categories":[],"reasoning":"Test"}'
+        self.assertEqual(evaluate_model('Hello',DEFAULT_MODELS[0],lambda *_:{'message':{'content':content}})['status'],'error')
+    def test_optional_keep_alive_is_bounded(self):
+        calls=[]
+        def transport(path,payload):
+            calls.append(payload);return {'message':{'content':json.dumps(GOOD)}}
+        r=evaluate_model('Hello',DEFAULT_MODELS[0],transport,keep_alive_seconds=60)
+        self.assertEqual(calls[0]['keep_alive'],60);self.assertEqual(r['attempts'][0]['keep_alive_seconds'],60)
+        for value in (True,-1,121,'60'):
+            with self.assertRaises(ValueError):evaluate_model('Hello',DEFAULT_MODELS[0],transport,keep_alive_seconds=value)
     def test_bad_output(self):
         r=evaluate_model('Hello',DEFAULT_MODELS[0],lambda *_:{'message':{'content':'not JSON'}})
         self.assertEqual(r['status'],'error')

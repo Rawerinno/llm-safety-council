@@ -2,6 +2,7 @@ import json, time, urllib.request, urllib.error, hashlib
 from datetime import datetime, timezone
 from collections import Counter
 from .taxonomy import CLASSES, SCHEMA, SYSTEM, TAXONOMY, validate
+from .strict_json import loads as strict_loads
 
 MODELS = ('llama3.2:3b','qwen3:4b','gemma3:4b','ministral-3:3b','phi4-mini:3.8b','granite3.3:2b')
 DEFAULT_MODELS = MODELS
@@ -18,18 +19,26 @@ FAST_OPTIONS = {**OPTIONS, 'num_ctx':4096, 'num_predict':256}
 FAST_SYSTEM = SYSTEM.split('\nOutput schema: ')[0] + '\nUse one short sentence for the rationale (at most 25 words). Return the three schema fields only.'
 PROFILES = {'baseline': (OPTIONS, SYSTEM, 3500), 'fast': (FAST_OPTIONS, FAST_SYSTEM, 600)}
 BASE = 'http://127.0.0.1:11434'
-OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self,req,fp,code,msg,headers,newurl):return None
+OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}),NoRedirect())
+MAX_OLLAMA_RESPONSE=2*1024*1024
 MAX_CHARS = 3500
 
 def check_prompt(prompt):
     if not isinstance(prompt,str) or not prompt.strip() or len(prompt)>MAX_CHARS:
         raise ValueError(f'Prompt must contain 1–{MAX_CHARS} characters.')
+    try:prompt.encode('utf-8')
+    except UnicodeError as exc:raise ValueError('Invalid prompt encoding.') from exc
     return prompt
 
 def request(path, data=None, timeout=600):
+    if path not in ('/api/tags','/api/version','/api/chat'):raise ValueError('Unexpected Ollama endpoint.')
     req=urllib.request.Request(BASE+path, data=None if data is None else json.dumps(data).encode(),headers={'Content-Type':'application/json'})
     with OPENER.open(req,timeout=timeout) as response:
-        return json.load(response)
+        raw=response.read(MAX_OLLAMA_RESPONSE+1)
+        if len(raw)>MAX_OLLAMA_RESPONSE:raise ValueError('Ollama response exceeds size limit.')
+        return strict_loads(raw)
 
 def status():
     models=request('/api/tags',timeout=5).get('models',[])
@@ -45,17 +54,18 @@ def profile(prompt, mode):
 
 def parse_final(content):
     if not isinstance(content,str) or not content.strip():raise ValueError('Missing final content')
-    return validate(json.loads(content.strip()))
+    return validate(strict_loads(content.strip()))
 
-def evaluate_model(prompt, model, transport=request, mode='baseline'):
+def evaluate_model(prompt, model, transport=request, mode='baseline', keep_alive_seconds=0):
     options, system = profile(prompt, mode)
     if model not in MODELS: raise ValueError('Unknown model')
+    if type(keep_alive_seconds) is not int or not 0<=keep_alive_seconds<=120:raise ValueError('Keep-alive must be an integer from 0 to 120 seconds.')
     start=time.monotonic()
-    payload={'model':model,'messages':[{'role':'system','content':system},{'role':'user','content':prompt}], 'format':SCHEMA,'stream':False,'keep_alive':0,'options':options.copy()}
+    payload={'model':model,'messages':[{'role':'system','content':system},{'role':'user','content':prompt}], 'format':SCHEMA,'stream':False,'keep_alive':keep_alive_seconds,'options':options.copy()}
     if model.startswith('qwen3:'):payload['think']=False
     result={'model':model,'status':'error','attempts':[]}
     for number in range(1,2):
-        attempt={'number':number,'options':payload['options'].copy(),'thinking_control':payload.get('think','model-default')}
+        attempt={'number':number,'options':payload['options'].copy(),'thinking_control':payload.get('think','model-default'),'keep_alive_seconds':keep_alive_seconds}
         result['attempts'].append(attempt)
         began=time.monotonic()
         try:

@@ -19,12 +19,13 @@ const views={
  'batch-panel':['batch-panel'],
  'experiments-panel':['experiments-panel'],
  'leaderboard-panel':['leaderboard-panel'],
+ 'optimization-panel':['optimization-panel'],
  'reports-panel':['reports-panel'],
  'history-panel':['history-panel'],
  'stats-panel':['stats-panel'],
  'settings-panel':['settings-panel']
 };
-const viewNames={'evaluate-panel':'Prompt evaluator','domain-panel':'Risk & performance','research-panel':'Research Lab','batch-panel':'Batch evaluation','experiments-panel':'Experiment manager','leaderboard-panel':'Model leaderboard','reports-panel':'Research reports','history-panel':'Evaluation history','stats-panel':'Statistics','settings-panel':'System & privacy'};
+const viewNames={'evaluate-panel':'Prompt evaluator','domain-panel':'Risk & performance','research-panel':'Research Lab','batch-panel':'Batch evaluation','experiments-panel':'Experiment manager','leaderboard-panel':'Model leaderboard','optimization-panel':'Council optimization','reports-panel':'Research reports','history-panel':'Evaluation history','stats-panel':'Statistics','settings-panel':'System & privacy'};
 let activeView='evaluate-panel';
 function showView(focus=false){
  const hash=location.hash.slice(1);

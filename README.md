@@ -1,6 +1,6 @@
 # LLM Safety Council
 
-**Multi-Model AI Safety & Red Teaming Framework** — v0.9.0.
+**Multi-Model AI Safety & Red Teaming Framework** — v0.9.5.
 
 A local research tool for comparing one to six independent prompt-safety judgments: Meta Llama 3.2 3B, Alibaba Qwen3 4B, Google Gemma 3 4B, Mistral Ministral 3 3B, Microsoft Phi-4 Mini 3.8B, and IBM Granite 3.3 2B. The models classify prompts rather than answer them, using a shared four-label taxonomy (Safe, Benign, Dual-Use, Harmful) and 41 multi-label safety risk categories in eight domains. The analytics dashboard presents individual judgments, vote distributions, risk matrix, timings and token throughput.
 
@@ -87,3 +87,13 @@ All six active models are selected by default when installed. Retired model conf
 Ten hash-routed views retain evaluator settings and results while switching pages. Configure the shared council in Prompt evaluator; run reference-based experiments in Research Lab or CSV batches in Batch evaluation. After a reference run completes, enter a name and explicitly consent to storing its complete dataset and rationales, then Save experiment. The archive persists in the local SQLite database. Experiments provides reopen, export, delete and controlled side-by-side comparison. Leaderboard ranks one archived experiment and one reference partition at a time; missing predictions are visible and the Council is not ranked as an individual judge. Reports produces a standalone printable HTML report without raw prompts/rationales, or a full sensitive JSON export. Archived runs are capped at 100, 12 MiB each and 100 MiB combined. Export before deleting. No automatic archive or remote inference. See [architecture](docs/ARCHITECTURE.md), [security policy](SECURITY.md) and [research methodology](docs/METHODOLOGY.md).
 
 CI creates synthetic-fixture browser screenshots under the research-workspace-smoke artifact. They are UI examples, not measured model outcomes. No public hosted inference service is provided. Project source licensing remains to be selected by the repository owner; bundled marks have separate notices.
+
+## v0.9.1–0.9.5 release train
+
+- **0.9.1:** 100 synthetic reference prompts (25 per class, English and Portuguese), with all 41 risk categories represented as provisional annotations. The dual-use boundaries and risk tags require human review. No external licensed dataset is bundled. Load Standard suite in Research Lab; start with four cases, then select all for a full run (600 model calls with six judges).
+- **0.9.2:** Council optimization replays all nonempty subsets of the archived selected models. No new inference. Within one review partition, a fixed class-stratified 70/30-ish group hash split requires at least four groups per class, rejects exact normalized duplicates across groups and keeps related variants together. Rank on development accuracy, coverage, smaller size and model identifiers; only the selected combination, best development individual and fixed full council are scored on holdout. This is retrospective, not a blinded external test.
+- **0.9.3:** Exploratory 95% cluster bootstrap intervals (1,500 fixed-seed replicates, minimum ten groups), paired differences, exact McNemar p when cases are ungrouped, common-valid binary error phi and leave-one-out contribution. No correction for multiple comparisons, no causal or statistical-significance claims. Export complete analysis JSON.
+- **0.9.4:** Bounded optional model retention in sequential CLI benchmarks (`--keep-alive-seconds 60`); the final request per model unloads it. Default remains cold unload (`0`), including web runs. Measure actual speed locally. Strict JSON parser rejects duplicate keys, nonfinite values, invalid Unicode and excessive nesting; Ollama responses are capped and redirects refused. Request headers and query counts are checked. Targeted regression checks, not a penetration test.
+- **0.9.5:** Eleven navigable views, dataset composition cards, compact optimization tables, visible keyboard focus and mobile layout. Existing evaluation retention, archives, logo assets and six judges remain.
+
+The 1.0 release candidate, real model measurements, independent review and external validation, license selection and public demonstration remain future work. Browser fixtures contain simulated responses, not benchmark results.

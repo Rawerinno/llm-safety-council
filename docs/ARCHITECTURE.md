@@ -26,3 +26,5 @@ node tests/browser_smoke.cjs
 ```
 
 Browser tests use synthetic evaluations and temporary SQLite data. They do not measure real model performance.
+
+`analysis.py` performs offline subset replay and statistical analysis from immutable archived records. `strict_json.py` validates input and model output. The CLI benchmark can retain the current model for up to 120 seconds between consecutive cases; the web engine's memory-conservative policy remains unchanged. No new third-party dependencies.

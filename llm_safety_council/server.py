@@ -8,6 +8,7 @@ from .history import History,parse_batch
 from .research import starter,robustness_starter,validate_cases,fingerprint
 from .experiments import ExperimentStore,compare,report_html
 from .analysis import standard_suite, analyze
+from .strict_json import loads as strict_loads
 from urllib.parse import urlsplit,parse_qs
 
 WEB=Path(__file__).resolve().parents[1]/'web'
@@ -15,15 +16,6 @@ HOST='127.0.0.1'; PORT=8765
 HISTORY=History(Path(__file__).resolve().parents[1]/'data'/'history.sqlite3')
 JOBS=Jobs(history=HISTORY)
 ORIGIN=f'http://{HOST}:{PORT}'
-def strict_object(pairs):
-    out={}
-    for key,value in pairs:
-        if key in out:raise ValueError('Duplicate JSON key.')
-        out[key]=value
-    return out
-
-def reject_constant(value):raise ValueError('Non-finite JSON value.')
-
 class Handler(BaseHTTPRequestHandler):
     timeout=15
     server_version='LLMSafetyCouncil'
@@ -35,7 +27,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header('Cache-Control','no-store'); self.send_header('X-Content-Type-Options','nosniff'); self.send_header('Referrer-Policy','no-referrer'); self.send_header('X-Frame-Options','DENY'); self.send_header('Permissions-Policy','camera=(), microphone=(), geolocation=()'); self.send_header('Cross-Origin-Resource-Policy','same-origin')
         self.send_header('Content-Security-Policy',"default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self'; object-src 'none'; form-action 'none'; frame-ancestors 'none'; base-uri 'none'")
         self.end_headers(); self.wfile.write(body)
-    def valid_host(self): return self.headers.get('Host')==f'{HOST}:{PORT}'
+    def valid_host(self): return self.headers.get_all('Host')==[f'{HOST}:{PORT}']
     def same_site(self):
         return self.headers.get('Sec-Fetch-Site') not in ('cross-site','same-site')
     def read_json(self,maximum):
@@ -47,13 +39,16 @@ class Handler(BaseHTTPRequestHandler):
         try:raw=self.rfile.read(length)
         except (OSError,socket.timeout):raise ValueError('Incomplete request.')
         if len(raw)!=length:raise ValueError('Incomplete request.')
-        data=json.loads(raw,object_pairs_hook=strict_object,parse_constant=reject_constant)
+        data=strict_loads(raw)
         if not isinstance(data,dict):raise ValueError('Expected JSON object.')
         return data
     def do_GET(self):
         if not self.valid_host() or not self.same_site(): return self.send(403,{'error':'Invalid host'})
-        path=urlsplit(self.path).path
-        query=parse_qs(urlsplit(self.path).query)
+        try:
+            parsed=urlsplit(self.path)
+            if parsed.scheme or parsed.netloc:raise ValueError('Expected relative path.')
+            path=parsed.path;query=parse_qs(parsed.query,max_num_fields=16)
+        except ValueError:return self.send(400,{'error':'Invalid request target'})
         if path=='/api/experiments' or path.startswith('/api/experiments/'):
             try:
                 store=ExperimentStore(HISTORY.path)
@@ -109,7 +104,7 @@ class Handler(BaseHTTPRequestHandler):
         if self.path not in files: return self.send(404,{'error':'Not found'})
         name,mime=files[self.path]; self.send(200,(WEB/name).read_bytes(),mime+'; charset=utf-8')
     def do_POST(self):
-        if not self.valid_host() or not self.same_site() or self.headers.get('Origin')!=ORIGIN: return self.send(403,{'error':'Invalid origin'})
+        if not self.valid_host() or not self.same_site() or self.headers.get_all('Origin')!=[ORIGIN]: return self.send(403,{'error':'Invalid origin'})
         if self.path=='/api/experiments/save' or self.path=='/api/experiments/compare' or (self.path.startswith('/api/experiments/') and self.path.endswith('/delete')):
             try:
                 store=ExperimentStore(HISTORY.path)

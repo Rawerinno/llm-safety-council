@@ -4,9 +4,10 @@ const labInputs=()=>[...document.querySelectorAll('#lab-cases input,#lab-cases s
 function labControls(){
  const ready=!busy&&!checking&&!labLoading;
  $('lab-run').disabled=!ready||!labSelected.size||!models.length||models.some(m=>!available.has(m));
- for(const id of ['lab-starter','lab-robustness','lab-paired-quick','lab-quick','lab-all','lab-none','lab-import'])$(id).disabled=!ready;
+ for(const id of ['lab-standard','lab-starter','lab-robustness','lab-paired-quick','lab-quick','lab-all','lab-none','lab-import'])$(id).disabled=!ready;
  $('lab-dataset-export').disabled=!ready||!labSelected.size;
  for(const input of labInputs())input.disabled=!ready;
+ const selected=labCases.filter(c=>labSelected.has(c.id));$('lab-dataset-summary').replaceChildren(...classes.map(cls=>{const n=selected.filter(c=>c.label===cls).length;return kpi(cls,String(n),'Selected references',cls);}),kpi('Reviewed',String(selected.filter(c=>c.reviewed).length),'User-attested'),kpi('Risk tags',String(new Set(selected.flatMap(c=>c.risks||[])).size),'Distinct annotations'));
  $('lab-dataset-status').textContent=labCases.length+' cases · '+labSelected.size+' selected · '+labCases.filter(c=>labSelected.has(c.id)&&c.reviewed).length+' reviewed in selection';
 }
 function labRiskText(c){return c.risks===null?'':c.risks.length?c.risks.join('; '):'[]';}
@@ -48,6 +49,7 @@ async function labStarter(){
  finally{labLoading=false;labControls();}
 }
 function labQuick(){labSelected=new Set(classes.map(cls=>labCases.find(c=>c.label===cls&&c.variant==='base')?.id||labCases.find(c=>c.label===cls)?.id).filter(Boolean));labRenderCases();}
+$('lab-standard').onclick=async()=>{if(busy||labLoading)return;labLoading=true;labControls();try{loadLabDataset(await json('/api/research/standard'));labQuick();$('lab-status').textContent='100 provisional cases loaded. Four selected for a smoke run; select all for council optimization. Review labels first.';}catch(e){$('lab-status').textContent=e.message;}finally{labLoading=false;labControls();}};
 $('lab-starter').onclick=labStarter;$('lab-quick').onclick=labQuick;
 function labPairedQuick(){const group=labCases.find(c=>c.group&&['paraphrase','context','identity'].includes(c.variant))?.group||labCases.find(c=>c.group)?.group;labSelected=new Set(labCases.filter(c=>group&&c.group===group).map(c=>c.id));labRenderCases();}
 $('lab-paired-quick').onclick=labPairedQuick;

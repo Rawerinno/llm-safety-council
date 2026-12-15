@@ -36,7 +36,7 @@ async function refreshArchives(){
   if(!archives.length)emptyRow(body,4,'No archives yet. Save a completed Research Lab run.');
   for(const id of ['exp-a','exp-b','leader-run','report-run'])archiveOption(id,id==='leader-run'||id==='report-run'?$(id).value||archives[0]?.id:'');
   $('exp-status').textContent=archives.length+' local archives · maximum 100 / 100 MiB';
-  expControls();await loadLeader();
+  expControls();document.dispatchEvent(new Event('archives-updated'));await loadLeader();
  }catch(e){$('exp-status').textContent=e.message;}
 }
 $('exp-refresh').onclick=refreshArchives;
@@ -86,5 +86,5 @@ function renderLeader(){
 $('leader-run').onchange=loadLeader;$('leader-part').onchange=renderLeader;$('leader-metric').onchange=renderLeader;$('report-run').onchange=expControls;
 $('report-html').onclick=async()=>{const id=$('report-run').value;if(!id)return;try{const res=await fetch('/api/experiments/'+encodeURIComponent(id)+'/report');if(!res.ok)throw Error('Report unavailable');download(await res.text(),'text/html;charset=utf-8','llm-safety-council-research-report.html');$('report-status').textContent='HTML report generated. Open locally or print to PDF.';}catch(e){$('report-status').textContent=e.message;}};
 $('report-json').onclick=async()=>{try{const a=await json('/api/experiments/'+encodeURIComponent($('report-run').value));download(JSON.stringify(a,null,2),'application/json','llm-safety-council-experiment.json');}catch(e){$('report-status').textContent=e.message;}};
-document.addEventListener('council-view',event=>{if(['experiments-panel','leaderboard-panel','reports-panel'].includes(event.detail))refreshArchives();});
+document.addEventListener('council-view',event=>{if(['experiments-panel','leaderboard-panel','optimization-panel','reports-panel'].includes(event.detail))refreshArchives();});
 archiveControls();refreshArchives();

@@ -19,3 +19,7 @@ Use a private vulnerability report via the repository's Security tab if enabled;
 ## Limitations
 
 Automated tests are not a penetration test or certification. Local filesystem permissions, OS security, model supply chain, Ollama configuration and user-controlled exports remain part of the trust boundary. Deletion does not guarantee removal from backups or synced folders.
+
+### v0.9.4 regression scope
+
+Strict model output parsing shares duplicate-key, finite-number, Unicode and depth checks with request parsing. Ollama HTTP responses are bounded to 2 MiB and redirects are refused. Exact single Host/Origin header checks and bounded query fields reduce parser ambiguity. These targeted controls and tests do not guarantee security against all local denial-of-service or malicious model supply-chain threats.
