@@ -11,3 +11,6 @@ trijudge-comparison*.csv
 /trijudge-history*.csv
 /trijudge-batch*.json
 /trijudge-batch*.csv
+
+/trijudge-research*.json
+/trijudge-research*.csv

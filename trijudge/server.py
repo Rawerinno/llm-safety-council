@@ -5,6 +5,7 @@ from .engine import status
 from .jobs import Jobs
 from .taxonomy import TAXONOMY
 from .history import History,parse_batch
+from .research import starter,validate_cases,fingerprint
 from urllib.parse import urlsplit,parse_qs
 
 WEB=Path(__file__).resolve().parents[1]/'web'
@@ -25,6 +26,10 @@ class Handler(BaseHTTPRequestHandler):
         if not self.valid_host(): return self.send(403,{'error':'Invalid host'})
         path=urlsplit(self.path).path
         query=parse_qs(urlsplit(self.path).query)
+        if path=='/api/research/starter':return self.send(200,starter())
+        if path.startswith('/api/research/'):
+            item=JOBS.research_result(path.removeprefix('/api/research/'))
+            return self.send(200,item) if item else self.send(404,{'error':'Research run not found'})
         if path=='/api/history':
             try:
                 offset=int(query.get('offset',['0'])[0])
@@ -50,7 +55,7 @@ class Handler(BaseHTTPRequestHandler):
         if self.path=='/api/status':
             try: return self.send(200,status())
             except Exception: return self.send(503,{'error':'Ollama not reachable. Open Ollama and check installed models.'})
-        files={'/':('index.html','text/html'),'/app.js':('app.js','application/javascript'),'/style.css':('style.css','text/css'),'/history.js':('history.js','application/javascript')}
+        files={'/':('index.html','text/html'),'/app.js':('app.js','application/javascript'),'/style.css':('style.css','text/css'),'/history.js':('history.js','application/javascript'),'/research.js':('research.js','application/javascript')}
         if self.path not in files: return self.send(404,{'error':'Not found'})
         name,mime=files[self.path]; self.send(200,(WEB/name).read_bytes(),mime+'; charset=utf-8')
     def do_POST(self):
@@ -62,16 +67,22 @@ class Handler(BaseHTTPRequestHandler):
             ident=self.path.removeprefix('/api/history/').removesuffix('/delete')
             try:return self.send(200,{'deleted':True}) if HISTORY.delete(ident) else self.send(404,{'error':'Evaluation not found'})
             except (OSError,sqlite3.Error):return self.send(500,{'error':'History unavailable'})
-        if self.path not in ('/api/evaluate','/api/batch'): return self.send(404,{'error':'Not found'})
+        if self.path not in ('/api/evaluate','/api/batch','/api/research'): return self.send(404,{'error':'Not found'})
         try:
             if self.headers.get_content_type()!='application/json': raise ValueError('Expected JSON.')
             length=int(self.headers.get('Content-Length','0'))
-            if not 0<length<=(2*1024*1024 if self.path=='/api/batch' else 64000): raise ValueError('Invalid input size.')
+            if not 0<length<=(2*1024*1024 if self.path in ('/api/batch','/api/research') else 64000): raise ValueError('Invalid input size.')
             data=json.loads(self.rfile.read(length))
             if not isinstance(data,dict): raise ValueError('Expected JSON object.')
             mode=data.get('mode','baseline');execution=data.get('execution','parallel');models=data.get('models')
             save=data.get('save_history',False);keep=data.get('save_prompt',False)
-            if self.path=='/api/batch':
+            if self.path=='/api/research':
+                refs=validate_cases(data['cases'],mode)
+                try:environment=status()
+                except Exception:environment=None
+                research={'cases':refs,'dataset_sha256':fingerprint(refs),'taxonomy_version':TAXONOMY['version'],'environment':environment}
+                job_id=JOBS.start_cases([(c['id'],c['prompt']) for c in refs],mode,execution,models,save,keep,research=research)
+            elif self.path=='/api/batch':
                 cases=parse_batch(data['csv'],mode)
                 job_id=JOBS.start_cases(cases,mode,execution,models,save,keep)
             else:job_id=JOBS.start(data['prompt'],mode,execution,models,save,keep)

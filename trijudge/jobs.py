@@ -13,7 +13,7 @@ class Jobs:
     def start(self,prompt,mode,execution='parallel',models=None,save_history=False,save_prompt=False):
         return self.start_cases([(None,prompt)],mode,execution,models,save_history,save_prompt,False)
 
-    def start_cases(self,cases,mode,execution='parallel',models=None,save_history=False,save_prompt=False,batch=True):
+    def start_cases(self,cases,mode,execution='parallel',models=None,save_history=False,save_prompt=False,batch=True,research=None):
         from .history import MAX_BATCH
         if not cases or len(cases)>MAX_BATCH: raise ValueError('Invalid batch size')
         for _,prompt in cases: profile(prompt,mode)
@@ -22,7 +22,7 @@ class Jobs:
         if execution not in ('parallel','sequential'): raise ValueError('Unknown execution mode')
         with self.lock:
             if self.job and self.job['state']=='running': raise RuntimeError('An evaluation is already running.')
-            job={'id':secrets.token_urlsafe(24),'state':'running','mode':mode,'execution':execution,'models':selected,'results':[],'active':{},'started':time.monotonic(),'cancel_requested':False,'finished':None,'batch':batch,'case_total':len(cases),'case_index':0,'case_id':None,'case_started':None,'records':[],'history_errors':0,'save_history':save_history,'save_prompt':save_prompt and save_history}
+            job={'id':secrets.token_urlsafe(24),'state':'running','mode':mode,'execution':execution,'models':selected,'results':[],'active':{},'started':time.monotonic(),'cancel_requested':False,'finished':None,'batch':batch,'case_total':len(cases),'case_index':0,'case_id':None,'case_started':None,'records':[],'history_errors':0,'save_history':save_history,'save_prompt':save_prompt and save_history,'research':research}
             self.job=job
             threading.Thread(target=self._run,args=(job,cases),daemon=True).start()
             return job['id']
@@ -56,6 +56,10 @@ class Jobs:
                     if not job['results']: break
                     r=report(list(job['results']),job['mode'],job['cancel_requested'],job['execution'],job['models'])
                     r['wall_clock_seconds']=round(time.monotonic()-job['case_started'],3)
+                    if job['research'] is not None:
+                        reference=job['research']['cases'][index-1]
+                        r['research_reference']={k:v for k,v in reference.items() if k!='prompt'}
+                        r['research_dataset_sha256']=job['research']['dataset_sha256']
                     ident=secrets.token_urlsafe(24)
                     entry={'id':ident,'case_id':case_id,'report':r}
                     if job['save_prompt']: entry['prompt']=prompt
@@ -75,6 +79,14 @@ class Jobs:
             j=self.job
             if not j or j['id']!=id: return None
             return {'id':id,'state':j['state'],'total':j['case_total'],'history_errors':j['history_errors'],'records':list(j['records'])}
+
+    def research_result(self,id):
+        from .research import score
+        with self.lock:
+            j=self.job
+            if not j or j['id']!=id or j['research'] is None:return None
+            data=j['research'];records=list(j['records']);models=j['models'];state=j['state'];errors=j['history_errors'];mode=j['mode'];execution=j['execution']
+        return {'id':id,'state':state,'history_errors':errors,'mode':mode,'execution':execution,'selected_models':list(models),'taxonomy_version':data['taxonomy_version'],'dataset_sha256':data['dataset_sha256'],'environment':data.get('environment'),'cases':data['cases'],'records':records,'scores':score(data['cases'],records,models)}
 
     def snapshot(self,id):
         with self.lock:

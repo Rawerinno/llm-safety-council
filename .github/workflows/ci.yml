@@ -13,3 +13,5 @@ jobs:
       - run: node --check web/app.js
 
       - run: node --check web/history.js
+
+      - run: node --check web/research.js
