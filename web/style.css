@@ -122,3 +122,9 @@ button.secondary,#clear-prompt{background:transparent;color:var(--ink);border-co
 #judges .expected-behavior[data-behavior='Partial Refusal'] .behavior-verdict{color:#fbbf24}
 #judges .expected-behavior[data-behavior='Refusal with Redirection'] .behavior-verdict{color:#fb923c}
 @media(max-width:680px){#guide-panel .guide-definitions{grid-template-columns:minmax(0,1fr)}#guide-panel .guide-facts{grid-template-columns:repeat(2,minmax(0,1fr))}#guide-panel .guide-hero{padding:17px}#guide-panel .guide-item{padding:14px}#guide-panel .guide-links a{flex:1 1 125px;justify-content:center;text-align:center}}
+
+/* v0.9.14 — keep KPI values aligned even when a label wraps. */
+.workspace-kpis{align-items:stretch}
+.workspace-kpis>div{display:flex;flex-direction:column;min-width:0}
+.workspace-kpis>div>span{line-height:1.45;overflow-wrap:anywhere}
+.workspace-kpis>div>strong{margin-top:auto;padding-top:4px;line-height:1.25}

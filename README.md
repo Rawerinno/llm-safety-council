@@ -1,6 +1,6 @@
 # LLM Safety Council
 
-**Multi-Model AI Safety & Red Teaming Framework** — v0.9.13.
+**Multi-Model AI Safety & Red Teaming Framework** — v0.9.14.
 
 Created and maintained by **Diogo Barros** as an independent personal AI safety and red teaming research project.
 
@@ -135,3 +135,7 @@ LLM Safety Council is an independent personal research project by Diogo Barros. 
 ## v0.9.13 — Visual refinement
 
 The reference guide now has a responsive two-column card layout (one column on small screens), vivid semantic colors, inline decorative icons, section navigation with current-location indication, and improved domain, metrics, workflow, authorship and privacy presentation. The evaluator's existing judge cards and four class bars share the refreshed palette. No inference, taxonomy, data storage or scoring changes. Browser regression tests cover guide layout, mobile stacking, all 41 risk definitions, navigation and screenshots with synthetic fixtures.
+
+## v0.9.14 — Workspace KPI alignment
+
+Workspace overview numbers align at the bottom of their grid row, even when indicator labels wrap. Responsive two-column layouts preserve alignment within each row. No changes to evaluation or stored data.

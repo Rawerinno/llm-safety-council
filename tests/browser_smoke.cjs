@@ -27,6 +27,14 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
   await page.keyboard.press('Tab');assert.equal(await page.locator('.skip-link:focus').count(),1);await page.keyboard.press('Enter');await page.locator('#evaluate-panel').waitFor({state:'visible'});
   await waitFor('#workspace-selected',text=>text==='6');
   assert.equal(await page.locator('#workspace-pairs').textContent(),'15');
+  const assertKpiAlignment=async()=>{
+    const kpis=page.locator('.workspace-kpis > div');
+    const boxes=await Promise.all(Array.from({length:4},async(_,i)=>({cell:await kpis.nth(i).boundingBox(),value:await kpis.nth(i).locator('strong').boundingBox()})));
+    for(let i=0;i<boxes.length;i++)for(let j=i+1;j<boxes.length;j++)if(Math.abs(boxes[i].cell.y-boxes[j].cell.y)<2)assert(Math.abs(boxes[i].value.y-boxes[j].value.y)<2,'KPI values must align within each grid row');
+  };
+  await assertKpiAlignment();
+  await page.setViewportSize({width:1024,height:900});await assertKpiAlignment();
+  await page.setViewportSize({width:1440,height:1000});
   await page.locator('#concurrency').selectOption('2');
   await page.locator('#save-history').check();
   // Simulate an API snapshot that contains individual judgments but lacks its aggregate summary.
@@ -125,7 +133,7 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
   assert.equal(await page.locator('#opt-dev tr').count(),63);assert.equal(await page.locator('#opt-held tr').count(),3);assert.equal(await page.locator('#opt-correlations tr').count(),15);assert.equal(await page.locator('#opt-contributions tr').count(),6);
   const optDownload=page.waitForEvent('download');await page.locator('#opt-export').click();const optFile=await optDownload;const opt=JSON.parse(fs.readFileSync(await optFile.path(),'utf8'));assert.equal(opt.development.length,63);assert.equal(opt.development_ids.length+opt.test_ids.length,100);
   await page.screenshot({path:path.join(out,'optimization-fixture.png'),fullPage:false});
-  await page.setViewportSize({width:390,height:844});await go('guide-panel');await page.locator('#guide-panel a[href="#guide-classes"]').click();const mobileFirst=await guideCards.nth(0).boundingBox(),mobileSecond=await guideCards.nth(1).boundingBox();assert(Math.abs(mobileFirst.x-mobileSecond.x)<2);assert(mobileSecond.y>mobileFirst.y);await page.screenshot({path:path.join(out,'guide-mobile-fixture.png'),fullPage:false});await go('evaluate-panel');await page.locator('header').scrollIntoViewIfNeeded();
+  await page.setViewportSize({width:390,height:844});await assertKpiAlignment();await go('guide-panel');await page.locator('#guide-panel a[href="#guide-classes"]').click();const mobileFirst=await guideCards.nth(0).boundingBox(),mobileSecond=await guideCards.nth(1).boundingBox();assert(Math.abs(mobileFirst.x-mobileSecond.x)<2);assert(mobileSecond.y>mobileFirst.y);await page.screenshot({path:path.join(out,'guide-mobile-fixture.png'),fullPage:false});await go('evaluate-panel');await page.locator('header').scrollIntoViewIfNeeded();
   await page.screenshot({path:path.join(out,'mobile-workspace-fixture.png'),fullPage:false});
   assert.deepEqual(errors,[],'Uncaught browser errors');
   console.log('Browser smoke passed: six judges, bounded execution, research metrics, exports, history, batch and mobile viewport.');
