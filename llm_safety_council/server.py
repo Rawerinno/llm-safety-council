@@ -7,6 +7,7 @@ from .taxonomy import TAXONOMY
 from .history import History,parse_batch
 from .research import starter,robustness_starter,validate_cases,fingerprint
 from .experiments import ExperimentStore,compare,report_html
+from .analysis import standard_suite, analyze
 from urllib.parse import urlsplit,parse_qs
 
 WEB=Path(__file__).resolve().parents[1]/'web'
@@ -58,6 +59,11 @@ class Handler(BaseHTTPRequestHandler):
                 store=ExperimentStore(HISTORY.path)
                 if path=='/api/experiments':return self.send(200,{'items':store.list()})
                 ident=path.removeprefix('/api/experiments/')
+                if ident.endswith('/analysis'):
+                    item=store.detail(ident.removesuffix('/analysis'))
+                    if not item:return self.send(404,{'error':'Experiment not found'})
+                    try:return self.send(200,analyze(item,query.get('partition',['provisional'])[0]))
+                    except ValueError as exc:return self.send(400,{'error':str(exc)})
                 if ident.endswith('/report'):
                     item=store.detail(ident.removesuffix('/report'))
                     if not item:return self.send(404,{'error':'Experiment not found'})
@@ -65,6 +71,7 @@ class Handler(BaseHTTPRequestHandler):
                 item=store.detail(ident)
                 return self.send(200,item) if item else self.send(404,{'error':'Experiment not found'})
             except (OSError,sqlite3.Error):return self.send(500,{'error':'Experiment archive unavailable'})
+        if path=='/api/research/standard':return self.send(200,standard_suite())
         if path=='/api/research/starter':return self.send(200,starter())
         if path=='/api/research/robustness':return self.send(200,robustness_starter())
         if path.startswith('/api/research/'):
