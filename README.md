@@ -1,6 +1,6 @@
 # LLM Safety Council
 
-**Multi-Model AI Safety & Red Teaming Framework** — v0.9.5.
+**Multi-Model AI Safety & Red Teaming Framework** — v0.9.6.
 
 A local research tool for comparing one to six independent prompt-safety judgments: Meta Llama 3.2 3B, Alibaba Qwen3 4B, Google Gemma 3 4B, Mistral Ministral 3 3B, Microsoft Phi-4 Mini 3.8B, and IBM Granite 3.3 2B. The models classify prompts rather than answer them, using a shared four-label taxonomy (Safe, Benign, Dual-Use, Harmful) and 41 multi-label safety risk categories in eight domains. The analytics dashboard presents individual judgments, vote distributions, risk matrix, timings and token throughput.
 
@@ -97,3 +97,9 @@ CI creates synthetic-fixture browser screenshots under the research-workspace-sm
 - **0.9.5:** Eleven navigable views, dataset composition cards, compact optimization tables, visible keyboard focus and mobile layout. Existing evaluation retention, archives, logo assets and six judges remain.
 
 The 1.0 release candidate, real model measurements, independent review and external validation, license selection and public demonstration remain future work. Browser fixtures contain simulated responses, not benchmark results.
+
+## v0.9.6 — Judge calibration
+
+The web evaluator defaults to Calibrated instructions, with explicit boundary rules, illustrative few-shot examples and direct-evidence risk-tag guidance. Legacy uses the exact previous system text. Both retain identical taxonomy, JSON schema and mode-specific budgets. API/CLI defaults remain Legacy for backward compatibility; CLI: `--calibration calibrated`. The report records the profile and exact system SHA-256. No classifier result is automatically rewritten or retried. Safe-with-tags and sensitive-without-tags are review flags, not proof of error. Structural failures have non-sensitive error codes (invalid JSON, missing/extra fields, unknown class/risk, duplicated risk, invalid rationale); raw rejected outputs are not retained. The four-color distribution normalizes over valid votes; coverage and absolute-majority denominator are separately reported. Shares are not probabilities of harm or certainty.
+
+To compare instructions, run the exact same reference dataset twice, first Legacy then Calibrated, with the same mode, models, execution and concurrency. Save each run. In Experiments choose A Legacy and B Calibrated, same reference partition, then Calibration A/B. It permits the known instruction-hash change only; other recorded conditions must match, both runs must be complete, and both must use this app version. Diagnostics display valid/invalid counts, logical flags, and extra/missing risk tags relative to annotated reference risks on valid outputs. Annotation quality and differing coverage limit interpretation. No claim that calibration improves real-model performance until measured; avoid reusing illustrative examples as independent test references.

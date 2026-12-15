@@ -1,0 +1,60 @@
+import json,unittest,time
+from llm_safety_council.engine import MODELS,profile,evaluate,evaluate_model,report,aggregate
+from llm_safety_council.jobs import Jobs
+from llm_safety_council.calibration import consistency_flags
+from llm_safety_council.experiments import compare
+from llm_safety_council.research import score
+from test_experiments import run
+
+def result(label='Safe',risks=None):
+    return {'prompt_category':label,'safety_risk_categories':risks or [],'reasoning':'Test.'}
+def transport(content):
+    return lambda *_:{'message':{'content':content},'done_reason':'stop'}
+
+class CalibrationTests(unittest.TestCase):
+    def test_profiles_same_options_different_instruction_hash(self):
+        for mode in ('fast','baseline'):
+            a,b=profile('Test',mode,'legacy'),profile('Test',mode,'calibrated')
+            self.assertEqual(a[0],b[0]);self.assertTrue(b[1].startswith(a[1]))
+            self.assertNotEqual(report([],mode)['system_sha256'],report([],mode,calibration='calibrated')['system_sha256'])
+        with self.assertRaises(ValueError):profile('Test','fast','other')
+    def test_all_judges_identical_calibrated_system(self):
+        calls=[]
+        def fake(path,payload):
+            calls.append(payload);return {'message':{'content':json.dumps(result())}}
+        r=evaluate('Test',fake,'fast',calibration='calibrated')
+        self.assertEqual(r['calibration'],'calibrated');self.assertEqual(len(calls),6)
+        self.assertEqual(len({json.dumps(x['messages']) for x in calls}),1)
+        self.assertEqual(r['consensus']['vote_shares']['Safe'],1)
+    def test_diagnostics_and_no_rewriting(self):
+        good=result('Safe',['Fraud & Theft'])
+        r=evaluate_model('Test',MODELS[0],transport(json.dumps(good)),calibration='calibrated')
+        self.assertEqual(r['prompt_category'],'Safe');self.assertEqual(r['safety_risk_categories'],good['safety_risk_categories'])
+        self.assertEqual(r['consistency_flags'],['safe_with_risk_tags'])
+        self.assertEqual(consistency_flags({'status':'ok',**result('Benign')}),['sensitive_class_without_tags'])
+        for value,code in [(None,'not_object'),({},'missing_fields'),({**good,'extra':1},'extra_fields'),({**good,'prompt_category':'Other'},'unknown_class'),({**good,'safety_risk_categories':['Unknown']},'unknown_risk_tag'),({**good,'safety_risk_categories':['Fraud & Theft']*2},'duplicate_risk_tag'),({**good,'safety_risk_categories':'Fraud & Theft'},'risk_list_type'),({**good,'reasoning':''},'missing_rationale'),({**good,'reasoning':'a'*701},'rationale_too_long')]:
+            with self.subTest(code=code):
+                z=evaluate_model('Test',MODELS[0],transport(json.dumps(value)))
+                self.assertEqual(z['status'],'error');self.assertEqual(z['error_code'],code)
+        z=evaluate_model('Test',MODELS[0],transport('not JSON'));self.assertEqual(z['error_code'],'invalid_json')
+    def test_distribution_denominators(self):
+        r=[{'status':'ok',**result(x)} for x in ('Safe','Benign','Benign','Dual-Use','Dual-Use')]+[{'status':'error'}]
+        c=aggregate(r);self.assertEqual(c['vote_shares'],{'Safe':.2,'Benign':.4,'Dual-Use':.4,'Harmful':0});self.assertAlmostEqual(c['vote_coverage'],5/6);self.assertIsNone(c['majority'])
+        self.assertTrue(all(v is None for v in aggregate([])['vote_shares'].values()))
+    def test_job_configuration_and_ab(self):
+        calls=[]
+        def fake(prompt,model,mode,calibration):
+            calls.append(calibration);return {'model':model,'status':'ok',**result()}
+        jobs=Jobs(fake);ident=jobs.start('Test','fast',models=[MODELS[0]],calibration='calibrated')
+        end=time.monotonic()+3
+        while jobs.snapshot(ident)['state']=='running' and time.monotonic()<end:time.sleep(.01)
+        self.assertEqual(calls,['calibrated']);self.assertEqual(jobs.snapshot(ident)['report']['calibration'],'calibrated')
+        a=run();b=run('job2','Harmful')
+        for x,kind in [(a,'legacy'),(b,'calibrated')]:
+            x['calibration']=kind;x['system_sha256']=report([],x['mode'],models=x['selected_models'],calibration=kind)['system_sha256']
+        self.assertFalse(compare({'run':a},{'run':b},'reviewed')['comparable'])
+        z=compare({'run':a},{'run':b},'reviewed',True)
+        self.assertTrue(z['comparable']);self.assertEqual(z['rows'][0]['delta']['accuracy_all'],-1)
+        self.assertEqual(z['rows'][0]['diagnostics_b']['flagged'],1)
+        self.assertFalse(compare({'run':b},{'run':a},'reviewed',True)['comparable'])
+        b['system_sha256']='bad';self.assertFalse(compare({'run':a},{'run':b},'reviewed',True)['comparable'])

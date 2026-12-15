@@ -120,7 +120,7 @@ class Handler(BaseHTTPRequestHandler):
                     if not isinstance(a,str) or not isinstance(b,str):raise ValueError('Invalid experiment ID.')
                     x,y=store.detail(a),store.detail(b)
                     if not x or not y:return self.send(404,{'error':'Experiment not found'})
-                    return self.send(200,compare(x,y,data.get('partition')))
+                    return self.send(200,compare(x,y,data.get('partition'),data.get('calibration_ab',False)))
                 ident=self.path.removeprefix('/api/experiments/').removesuffix('/delete')
                 return self.send(200,{'deleted':True}) if store.delete(ident) else self.send(404,{'error':'Experiment not found'})
             except (ValueError,TypeError,KeyError):return self.send(400,{'error':'Invalid archive request or archive unavailable: check name, consent, run state and storage limits.'})

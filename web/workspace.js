@@ -5,7 +5,7 @@ function workspaceUpdate(){
  $('workspace-selected').textContent=models.length;
  $('workspace-pairs').textContent=pairsFor(models.length).length;
  $('workspace-state').textContent=busy?'Evaluation in progress':checking?'Checking models':available.size?'Ready · local workspace':'Ollama not connected or no models installed';
- $('workspace-config').textContent=($('mode').value==='fast'?'Fast':'Baseline')+' · '+models.length+' judges · '+selectedConcurrency()+' concurrent'+(models.length>=5&&selectedConcurrency()>2?' · high memory demand':'');
+ $('workspace-config').textContent=($('mode').value==='fast'?'Fast':'Baseline')+' · '+$('calibration').value+' · '+models.length+' judges · '+selectedConcurrency()+' concurrent'+(models.length>=5&&selectedConcurrency()>2?' · high memory demand':'');
 }
 document.addEventListener('change',workspaceUpdate);
 document.addEventListener('council-busy',workspaceUpdate);

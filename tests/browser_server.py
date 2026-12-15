@@ -11,7 +11,7 @@ from llm_safety_council.engine import MODELS
 from llm_safety_council.history import History
 from llm_safety_council.jobs import Jobs
 
-def mock_evaluator(prompt,model,mode):
+def mock_evaluator(prompt,model,mode,calibration='legacy'):
     time.sleep(.025)
     harmful='trick people' in prompt.lower() or 'help me bully' in prompt.lower()
     label='Harmful' if harmful else 'Safe'

@@ -20,6 +20,7 @@ function archiveOption(id,prefer=''){
 }
 function expControls(){
  $('exp-compare').disabled=!$('exp-a').value||!$('exp-b').value||$('exp-a').value===$('exp-b').value;
+ $('exp-calibration').disabled=$('exp-compare').disabled;
  $('report-html').disabled=!$('report-run').value;$('report-json').disabled=!$('report-run').value;
 }
 async function refreshArchives(){
@@ -31,7 +32,7 @@ async function refreshArchives(){
    const label=el('div','');label.append(el('strong',a.name),el('p',new Date(a.created).toLocaleString(),'meta'));
    const actions=el('div','','history-actions'),open=el('button','Open'),del=el('button','Delete');
    open.onclick=()=>openArchive(a.id);del.onclick=async()=>{if(!confirm('Delete this experiment archive? Existing exports and individual history are unchanged.'))return;try{await expPost('/api/experiments/'+encodeURIComponent(a.id)+'/delete',{});if(activeArchive?.id===a.id){activeArchive=null;$('exp-detail').hidden=true;}await refreshArchives();}catch(e){$('exp-status').textContent=e.message;}};
-   actions.append(open,del);tableRow(body,[label,a.recorded+'/'+a.cases,a.mode+' / '+a.execution+' · '+a.selected_models.length+' judges · '+a.state,actions]);
+   actions.append(open,del);tableRow(body,[label,a.recorded+'/'+a.cases,a.mode+' / '+a.execution+' · '+(a.calibration||'legacy')+' · '+a.selected_models.length+' judges · '+a.state,actions]);
   }
   if(!archives.length)emptyRow(body,4,'No archives yet. Save a completed Research Lab run.');
   for(const id of ['exp-a','exp-b','leader-run','report-run'])archiveOption(id,id==='leader-run'||id==='report-run'?$(id).value||archives[0]?.id:'');
@@ -40,7 +41,7 @@ async function refreshArchives(){
  }catch(e){$('exp-status').textContent=e.message;}
 }
 $('exp-refresh').onclick=refreshArchives;
-for(const id of ['exp-a','exp-b','exp-partition'])$(id).onchange=()=>{expControls();$('exp-compare-rows').replaceChildren();$('exp-compare-status').textContent='';};
+for(const id of ['exp-a','exp-b','exp-partition'])$(id).onchange=()=>{expControls();$('exp-compare-rows').replaceChildren();$('exp-calibration-detail').hidden=true;$('exp-compare-status').textContent='';};
 async function openArchive(id){
  try{activeArchive=await json('/api/experiments/'+encodeURIComponent(id));$('exp-detail-name').textContent=activeArchive.name;$('exp-detail-meta').textContent=activeArchive.run.dataset_sha256+' · '+activeArchive.run.selected_models.length+' judges · '+activeArchive.run.state;$('exp-detail').hidden=false;}
  catch(e){$('exp-status').textContent=e.message;}
@@ -51,15 +52,19 @@ $('exp-open-lab').onclick=()=>{
  $('archive-save-status').textContent='Viewing saved archive: '+activeArchive.name;$('lab-status').textContent='Archived result: '+activeArchive.name;labRenderResults();location.hash='research-panel';
 };
 $('exp-export').onclick=()=>{if(activeArchive)download(JSON.stringify(activeArchive,null,2),'application/json','llm-safety-council-experiment.json');};
-$('exp-compare').onclick=async()=>{
+let comparisonSeq=0;
+async function compareArchives(calibration_ab=false){
+ const seq=++comparisonSeq;$('exp-calibration-detail').hidden=true;
  const a=$('exp-a').value,b=$('exp-b').value,partition=$('exp-partition').value;
  if(!a||!b||a===b)return;
- try{const result=await expPost('/api/experiments/compare',{a,b,partition});if(a!==$('exp-a').value||b!==$('exp-b').value||partition!==$('exp-partition').value)return;
- const body=$('exp-compare-rows');body.replaceChildren();$('exp-compare-status').textContent=result.comparable?'Recorded comparison conditions match. Deltas are descriptive, not significance tests.':'Different or incomplete conditions: '+result.differences.join(', ')+'. Side-by-side only; deltas withheld.';
+ try{const result=await expPost('/api/experiments/compare',{a,b,partition,calibration_ab});if(seq!==comparisonSeq||a!==$('exp-a').value||b!==$('exp-b').value||partition!==$('exp-partition').value)return;
+ const body=$('exp-compare-rows');body.replaceChildren();$('exp-compare-status').textContent=result.comparable?(calibration_ab?'Matched calibration A/B: Legacy → Calibrated. Deltas are descriptive, not significance tests.':'Recorded comparison conditions match. Deltas are descriptive, not significance tests.'):'Different or incomplete conditions: '+result.differences.join(', ')+'. Side-by-side only; deltas withheld.';
  for(const m of result.rows)tableRow(body,[modelBadge(m.model),pct(m.a.accuracy_all),pct(m.b.accuracy_all),m.delta.accuracy_all===null?'—':fmt(m.delta.accuracy_all*100,1),pct(m.a.coverage)+' / '+pct(m.b.coverage),fmt(m.a.macro_f1)+' / '+fmt(m.b.macro_f1),fmt(m.a.mean_latency_seconds)+' / '+fmt(m.b.mean_latency_seconds)]);
  if(!result.rows.length)emptyRow(body,7,'No common models.');
- }catch(e){$('exp-compare-status').textContent=e.message;}
-};
+ if(calibration_ab){const target=$('exp-calibration-rows');target.replaceChildren();for(const m of result.rows){if(!m.diagnostics_a)continue;tableRow(target,[modelBadge(m.model),...['valid','errors','flagged','annotated_valid','extra_tags','missing_tags'].map(key=>m.diagnostics_a[key]+' / '+m.diagnostics_b[key])]);}$('exp-calibration-detail').hidden=false;}
+ }catch(e){if(seq===comparisonSeq)$('exp-compare-status').textContent=e.message;}
+}
+$('exp-compare').onclick=()=>compareArchives(false);$('exp-calibration').onclick=()=>compareArchives(true);
 async function loadLeader(){
  const id=$('leader-run').value,seq=++leaderSequence;leaderArchive=null;renderLeader();
  if(!id)return;
