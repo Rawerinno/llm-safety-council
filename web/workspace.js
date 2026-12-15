@@ -36,6 +36,7 @@ function showView(focus=false){
  for(const [name,ids] of Object.entries(views))for(const id of ids){const node=$(id);node.hidden=name!==key;node.dataset.view=name;}
  $('view-title').textContent=viewNames[key];
  for(const a of document.querySelectorAll('.workspace-sidebar nav a')){if(a.getAttribute('href')==='#'+key)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current');}
+ for(const a of document.querySelectorAll('.guide-links a')){if(key==='guide-panel'&&a.getAttribute('href')==='#'+(hash==='guide-panel'?'guide-classes':hash))a.setAttribute('aria-current','location');else a.removeAttribute('aria-current');}
  if(focus){$('view-title').focus({preventScroll:true});const anchor=target&&!target.hidden&&target.getClientRects().length?target:$(key);anchor.scrollIntoView({block:'start'});}
  document.dispatchEvent(new CustomEvent('council-view',{detail:key}));
 }
