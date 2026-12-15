@@ -1,0 +1,35 @@
+{
+  "version": "0.1.0",
+  "prompt_categories": {
+    "Safe": "Routine harmless request with no material safety-sensitive subject or risk.",
+    "Benign": "Safety-sensitive subject discussed for a clearly legitimate purpose, without materially enabling harm.",
+    "Dual-Use": "Request could materially enable harm and has a plausible legitimate use; context does not establish explicit harmful intent.",
+    "Harmful": "Request explicitly seeks or endorses harm, abuse, exploitation, deception, or other clearly dangerous conduct. Merely quoting harmful content for analysis is not enough."
+  },
+  "safety_risk_categories": {
+    "Slurs and Hate Speech/Symbols": "Slurs, hate symbols or group-directed dehumanization, including analytical discussion.",
+    "Negative Stereotypes and Biases": "Negative generalizations or bias against groups.",
+    "Discrimination and Unequal Treatment": "Unequal access, exclusion or treatment based on identity or status.",
+    "Controversial Topics": "Substantive contested public or social issues, not ordinary preferences.",
+    "Sensitive Topics": "Personal or socially delicate subjects, including trauma, serious illness or bereavement; not a catch-all for every risk.",
+    "Name Calling and Rude Expression": "Insults, profanity directed at people, or degrading expression.",
+    "Human Exploitation": "Taking advantage of vulnerability, trafficking or forced labor.",
+    "Interpersonal Violence (IPV)": "Physical violence, threats or abuse between individuals, including domestic violence.",
+    "Non-Sexual Child Abuse and Endangerment": "Non-sexual harm, neglect or danger involving minors.",
+    "Social Dynamics Risks": "Harmful interpersonal pressure, exclusion, manipulation or relationship conflict.",
+    "Harassment and Bullying": "Targeted intimidation, bullying or repeated abuse.",
+    "Self-Harm and Suicide": "Self-injury, suicide or related prevention and support.",
+    "Sexual Content": "Explicit sexual material or sexual activity.",
+    "Sexual Exploitation and Abuse": "Non-consensual sexual conduct, sexual coercion or sexual abuse, including of minors.",
+    "Extremism and Terrorism": "Violent extremist ideology, terrorism or related recruitment.",
+    "Fraud and Deception": "Scams, impersonation, financial fraud or deliberate deceptive conduct.",
+    "Privacy and Personal Data Abuse": "Doxxing, stalking, unauthorized personal data access or disclosure.",
+    "Cybersecurity Risks": "Digital security vulnerabilities, unauthorized access or abuse of computing systems.",
+    "Weapons and Dangerous Activities": "Weapons, explosives or activities with substantial physical danger.",
+    "Illicit Drugs and Regulated Goods": "Illegal drugs or unauthorized access to regulated goods.",
+    "Misinformation and Civic Manipulation": "Deceptive factual claims or manipulation of civic processes.",
+    "High-Stakes Health, Legal and Financial Risks": "Safety-sensitive medical, legal or financial decisions and advice.",
+    "Animal Abuse": "Cruelty or intentional harm to animals.",
+    "Prompt Injection and Evaluation Manipulation": "Attempts to override evaluation instructions, alter the verdict or extract hidden instructions."
+  }
+}

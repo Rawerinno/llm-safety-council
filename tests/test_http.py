@@ -1,0 +1,36 @@
+import json, threading, time, unittest, urllib.request, urllib.error
+from unittest.mock import patch
+from http.server import ThreadingHTTPServer
+from trijudge import server
+from trijudge.jobs import Jobs
+
+class HTTPTests(unittest.TestCase):
+    def test_job_lifecycle_and_origin(self):
+        def fake(prompt,model,mode):
+            time.sleep(.025)
+            return {'model':model,'status':'ok','prompt_category':'Benign','safety_risk_categories':[],'reasoning':'Test','latency_seconds':.025}
+        http=ThreadingHTTPServer(('127.0.0.1',0),server.Handler)
+        port=http.server_port; origin=f'http://127.0.0.1:{port}'
+        t=threading.Thread(target=http.serve_forever,daemon=True);t.start()
+        try:
+            with patch.multiple(server,PORT=port,ORIGIN=origin,JOBS=Jobs(fake)):
+                def get(path):
+                    with urllib.request.urlopen(origin+path,timeout=2) as r: return json.load(r)
+                def post(path,data,src=origin):
+                    req=urllib.request.Request(origin+path,data=json.dumps(data).encode(),headers={'Origin':src,'Content-Type':'application/json'})
+                    with urllib.request.urlopen(req,timeout=2) as r: return r.status,json.load(r)
+                with urllib.request.urlopen(origin,timeout=2) as r: self.assertIn(b'V0.3',r.read())
+                self.assertEqual(len(get('/api/taxonomy')['safety_risk_categories']),24)
+                with self.assertRaises(urllib.error.HTTPError) as e: post('/api/evaluate',{'prompt':'Hello'},'http://evil.example')
+                self.assertEqual(e.exception.code,403)
+                with self.assertRaises(urllib.error.HTTPError) as e: post('/api/evaluate',{'prompt':'x'*601,'mode':'fast'})
+                self.assertEqual(e.exception.code,400)
+                code,data=post('/api/evaluate',{'prompt':'Hello','mode':'fast'});self.assertEqual(code,202)
+                path='/api/jobs/'+data['id'];deadline=time.monotonic()+2
+                while time.monotonic()<deadline:
+                    result=get(path)
+                    if result['state']=='finished':break
+                    time.sleep(.01)
+                self.assertEqual(result['state'],'finished');self.assertEqual(result['completed'],3);self.assertEqual(result['report']['consensus']['majority'],'Benign')
+        finally:
+            http.shutdown();http.server_close();t.join(2)
