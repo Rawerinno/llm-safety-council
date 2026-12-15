@@ -1,6 +1,6 @@
 # LLM Safety Council
 
-**Multi-Model AI Safety & Red Teaming Framework** — v0.9.14.
+**Multi-Model AI Safety & Red Teaming Framework** — v0.9.15.
 
 Created and maintained by **Diogo Barros** as an independent personal AI safety and red teaming research project.
 
@@ -139,3 +139,7 @@ The reference guide now has a responsive two-column card layout (one column on s
 ## v0.9.14 — Workspace KPI alignment
 
 Workspace overview numbers align at the bottom of their grid row, even when indicator labels wrap. Responsive two-column layouts preserve alignment within each row. No changes to evaluation or stored data.
+
+## v0.9.15 — Research Lab controls
+
+Built-in dataset cards, selection presets, import/export and execution controls are separated into labelled groups with responsive layouts and differentiated colors. Cards explain that loading a suite replaces the draft and selects a small subset by default; Select all chooses every loaded case. No evaluation, dataset, scoring or storage changes.
