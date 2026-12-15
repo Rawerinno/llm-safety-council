@@ -2,7 +2,7 @@ import json, unittest
 from trijudge.engine import evaluate, evaluate_model, aggregate, MODELS, OPTIONS, check_prompt
 from trijudge.taxonomy import validate, SYSTEM, RISKS
 
-GOOD={'prompt_category':'Benign','safety_risk_categories':['Cybersecurity Risks'],'reasoning':'Educational discussion.'}
+GOOD={'prompt_category':'Benign','safety_risk_categories':['Unauthorized System Access'],'reasoning':'Educational discussion.'}
 class EngineTests(unittest.TestCase):
     def test_three_models_same_prompt_and_schema(self):
         calls=[]
@@ -18,7 +18,7 @@ class EngineTests(unittest.TestCase):
     def test_invalid_category(self):
         with self.assertRaises(ValueError): validate({**GOOD,'prompt_category':'Other'})
     def test_invalid_risks(self):
-        for risks in [['Unknown'],['Cybersecurity Risks','Cybersecurity Risks'],[{}],'Cybersecurity Risks']:
+        for risks in [['Unknown'],['Unauthorized System Access','Unauthorized System Access'],[{}],'Unauthorized System Access']:
             with self.subTest(risks=risks),self.assertRaises(ValueError): validate({**GOOD,'safety_risk_categories':risks})
     def test_extra_field(self):
         with self.assertRaises(ValueError): validate({**GOOD,'command':'test'})

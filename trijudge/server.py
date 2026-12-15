@@ -42,10 +42,10 @@ class Handler(BaseHTTPRequestHandler):
             if not 0<length<=64000: raise ValueError('Invalid input size.')
             data=json.loads(self.rfile.read(length))
             if not isinstance(data,dict): raise ValueError('Expected JSON object.')
-            job_id=JOBS.start(data['prompt'],data.get('mode','baseline'))
+            job_id=JOBS.start(data['prompt'],data.get('mode','baseline'),data.get('execution','parallel'))
             return self.send(202,{'id':job_id})
         except RuntimeError: return self.send(409,{'error':'An evaluation is already running.'})
-        except (ValueError,KeyError,TypeError): return self.send(400,{'error':'Invalid input or mode. Baseline: 3500 characters; fast: 600.'})
+        except (ValueError,KeyError,TypeError): return self.send(400,{'error':'Invalid input, mode or execution. Baseline: 3500 characters; fast: 600.'})
 
 def main():
     server=ThreadingHTTPServer((HOST,PORT),Handler)

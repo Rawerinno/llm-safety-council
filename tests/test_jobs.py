@@ -17,12 +17,12 @@ class JobsTests(unittest.TestCase):
             calls.append(model)
             if model==MODELS[1]: entered.set(); release.wait(3)
             return {'model':model,'status':'ok','prompt_category':'Benign','safety_risk_categories':[],'reasoning':'Test','latency_seconds':.1}
-        jobs=Jobs(fake); id=jobs.start('Test prompt','fast')
+        jobs=Jobs(fake); id=jobs.start('Test prompt','fast','sequential')
         try:
             self.assertTrue(entered.wait(2))
             state=jobs.snapshot(id)
             self.assertEqual(state['completed'],1);self.assertEqual(state['active_model'],MODELS[1]);self.assertEqual(state['report']['judges'][0]['model'],MODELS[0])
-            with self.assertRaises(RuntimeError): jobs.start('Another prompt','fast')
+            with self.assertRaises(RuntimeError): jobs.start('Another prompt','fast','sequential')
             self.assertIsNone(jobs.snapshot('bad-id'));self.assertFalse(jobs.cancel('bad-id'))
             self.assertTrue(jobs.cancel(id));self.assertTrue(jobs.snapshot(id)['cancel_requested'])
         finally: release.set()
@@ -51,3 +51,44 @@ class JobsTests(unittest.TestCase):
         for mode,prompt in [('fast','x'*601),('other','hi'),([], 'hi')]:
             with self.assertRaises(ValueError): profile(prompt,mode)
         self.assertEqual(profile('x'*3500,'baseline')[0],OPTIONS)
+
+    def test_parallel_dispatch_and_progress(self):
+        entered={m:threading.Event() for m in MODELS}
+        release={m:threading.Event() for m in MODELS}
+        def fake(prompt,model,mode):
+            entered[model].set()
+            release[model].wait(4)
+            return {'model':model,'status':'ok','prompt_category':'Safe','safety_risk_categories':[],'reasoning':'Test','latency_seconds':.1}
+        jobs=Jobs(fake); id=jobs.start('Test','fast','parallel')
+        try:
+            self.assertTrue(all(entered[m].wait(2) for m in MODELS))
+            self.assertEqual(set(jobs.snapshot(id)['active_models']),set(MODELS))
+            release[MODELS[2]].set()
+            state=self.wait(jobs,id,lambda s:s['completed']==1)
+            self.assertEqual(state['report']['judges'][0]['model'],MODELS[2])
+            self.assertEqual(state['report']['execution'],'parallel')
+        finally:
+            for e in release.values(): e.set()
+        end=self.wait(jobs,id,lambda s:s['state']!='running')
+        self.assertEqual(end['completed'],3)
+        self.assertEqual(end['active_models'],[])
+        self.assertTrue(end['report']['consensus']['unanimous'])
+
+    def test_parallel_cancel_drains_inflight(self):
+        barrier=threading.Barrier(4); release=threading.Event()
+        def fake(prompt,model,mode):
+            barrier.wait(3); release.wait(3)
+            return {'model':model,'status':'ok','prompt_category':'Safe','safety_risk_categories':[],'reasoning':'Test','latency_seconds':0}
+        jobs=Jobs(fake); id=jobs.start('Test','fast','parallel')
+        try:
+            barrier.wait(3); self.assertTrue(jobs.cancel(id))
+            self.assertTrue(jobs.snapshot(id)['cancel_requested'])
+            with self.assertRaises(RuntimeError): jobs.start('Next','fast')
+        finally: release.set()
+        end=self.wait(jobs,id,lambda s:s['state']!='running')
+        self.assertEqual(end['state'],'cancelled')
+        self.assertTrue(end['report']['cancelled'])
+        self.assertEqual(end['completed'],3)
+
+    def test_bad_execution(self):
+        with self.assertRaises(ValueError): Jobs().start('Test','fast','invalid')

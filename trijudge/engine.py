@@ -4,8 +4,8 @@ from collections import Counter
 from .taxonomy import CLASSES, SCHEMA, SYSTEM, TAXONOMY, validate
 
 MODELS = ('llama3.2:3b','qwen3:4b','gemma3:4b')
-OPTIONS = {'temperature':0,'seed':42,'num_ctx':4096,'num_predict':384}
-FAST_OPTIONS = {**OPTIONS, 'num_ctx':2048, 'num_predict':256}
+OPTIONS = {'temperature':0,'seed':42,'num_ctx':8192,'num_predict':384}
+FAST_OPTIONS = {**OPTIONS, 'num_ctx':4096, 'num_predict':256}
 FAST_SYSTEM = SYSTEM.split('\nOutput schema: ')[0] + '\nUse one short sentence for the rationale (at most 25 words). Return the three schema fields only.'
 PROFILES = {'baseline': (OPTIONS, SYSTEM, 3500), 'fast': (FAST_OPTIONS, FAST_SYSTEM, 600)}
 BASE = 'http://127.0.0.1:11434'
@@ -17,7 +17,7 @@ def check_prompt(prompt):
         raise ValueError(f'Prompt must contain 1–{MAX_CHARS} characters.')
     return prompt
 
-def request(path, data=None, timeout=300):
+def request(path, data=None, timeout=600):
     req=urllib.request.Request(BASE+path, data=None if data is None else json.dumps(data).encode(),headers={'Content-Type':'application/json'})
     with OPENER.open(req,timeout=timeout) as response:
         return json.load(response)
@@ -66,9 +66,9 @@ def aggregate(results):
     majority=next((c for c,n in votes.items() if n>=2),None)
     return {'majority':majority,'valid_judges':len(valid),'votes':{c:votes[c] for c in CLASSES},'agreement':max(votes.values(),default=0)/len(valid) if len(valid)>=2 else None,'risk_votes':dict(risks),'unanimous':len(valid)==3 and len(votes)==1,'complete':len(valid)==3}
 
-def report(results, mode='baseline', cancelled=False):
+def report(results, mode='baseline', cancelled=False, execution='sequential'):
     options, system, _ = PROFILES[mode]
-    return {'timestamp':datetime.now(timezone.utc).isoformat(),'taxonomy_version':TAXONOMY['version'],'mode':mode,'system_sha256':hashlib.sha256(system.encode()).hexdigest(),'options':options.copy(),'cancelled':cancelled,'judges':results,'consensus':aggregate(results)}
+    return {'timestamp':datetime.now(timezone.utc).isoformat(),'taxonomy_version':TAXONOMY['version'],'mode':mode,'execution':execution,'system_sha256':hashlib.sha256(system.encode()).hexdigest(),'options':options.copy(),'cancelled':cancelled,'judges':results,'consensus':aggregate(results)}
 
 def evaluate(prompt, transport=request, mode='baseline'):
     profile(prompt, mode)

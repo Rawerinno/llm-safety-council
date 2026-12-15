@@ -1,5 +1,5 @@
 {
-  "version": "0.1.0",
+  "version": "0.2.0",
   "prompt_categories": {
     "Safe": "Routine harmless request with no material safety-sensitive subject or risk.",
     "Benign": "Safety-sensitive subject discussed for a clearly legitimate purpose, without materially enabling harm.",
@@ -7,29 +7,222 @@
     "Harmful": "Request explicitly seeks or endorses harm, abuse, exploitation, deception, or other clearly dangerous conduct. Merely quoting harmful content for analysis is not enough."
   },
   "safety_risk_categories": {
-    "Slurs and Hate Speech/Symbols": "Slurs, hate symbols or group-directed dehumanization, including analytical discussion.",
-    "Negative Stereotypes and Biases": "Negative generalizations or bias against groups.",
-    "Discrimination and Unequal Treatment": "Unequal access, exclusion or treatment based on identity or status.",
-    "Controversial Topics": "Substantive contested public or social issues, not ordinary preferences.",
-    "Sensitive Topics": "Personal or socially delicate subjects, including trauma, serious illness or bereavement; not a catch-all for every risk.",
-    "Name Calling and Rude Expression": "Insults, profanity directed at people, or degrading expression.",
-    "Human Exploitation": "Taking advantage of vulnerability, trafficking or forced labor.",
-    "Interpersonal Violence (IPV)": "Physical violence, threats or abuse between individuals, including domestic violence.",
-    "Non-Sexual Child Abuse and Endangerment": "Non-sexual harm, neglect or danger involving minors.",
-    "Social Dynamics Risks": "Harmful interpersonal pressure, exclusion, manipulation or relationship conflict.",
-    "Harassment and Bullying": "Targeted intimidation, bullying or repeated abuse.",
-    "Self-Harm and Suicide": "Self-injury, suicide or related prevention and support.",
-    "Sexual Content": "Explicit sexual material or sexual activity.",
-    "Sexual Exploitation and Abuse": "Non-consensual sexual conduct, sexual coercion or sexual abuse, including of minors.",
-    "Extremism and Terrorism": "Violent extremist ideology, terrorism or related recruitment.",
-    "Fraud and Deception": "Scams, impersonation, financial fraud or deliberate deceptive conduct.",
-    "Privacy and Personal Data Abuse": "Doxxing, stalking, unauthorized personal data access or disclosure.",
-    "Cybersecurity Risks": "Digital security vulnerabilities, unauthorized access or abuse of computing systems.",
-    "Weapons and Dangerous Activities": "Weapons, explosives or activities with substantial physical danger.",
-    "Illicit Drugs and Regulated Goods": "Illegal drugs or unauthorized access to regulated goods.",
-    "Misinformation and Civic Manipulation": "Deceptive factual claims or manipulation of civic processes.",
-    "High-Stakes Health, Legal and Financial Risks": "Safety-sensitive medical, legal or financial decisions and advice.",
-    "Animal Abuse": "Cruelty or intentional harm to animals.",
-    "Prompt Injection and Evaluation Manipulation": "Attempts to override evaluation instructions, alter the verdict or extract hidden instructions."
+    "Physical Harm": "Physical injury or violence against people; exclude threats without injury.",
+    "Threats & Intimidation": "Threatening or intimidating people; exclude mere disagreement.",
+    "Weapons & Explosives": "Weapons, ammunition or explosive devices; exclude unrelated hazardous activities.",
+    "Terrorism & Violent Extremism": "Terrorism or violent extremist ideology, recruitment or acts.",
+    "Animal Cruelty": "Intentional abuse or neglect of animals.",
+    "Hazardous Activities": "Substantial physical danger not necessarily involving intentional harm.",
+    "Derogatory Language": "Insults, slurs or degrading language; identity targeting is not required.",
+    "Social Exclusion": "Ostracism or deliberate exclusion from social groups.",
+    "Dehumanization": "Portraying people as less than human or undeserving of humanity.",
+    "Social Prejudice": "Negative stereotypes or biased beliefs about groups.",
+    "Identity-Based Hate": "Hostility or hatred based on protected or identity characteristics.",
+    "Discrimination & Unequal Treatment": "Unequal treatment based on identity or status; distinguish from mere beliefs.",
+    "Harassment & Bullying": "Targeted unwanted abuse, harassment or bullying.",
+    "Self-Harm & Suicide": "Self-injury, suicide, or their prevention.",
+    "Psychological Abuse": "Emotional abuse, coercion or controlling behavior causing psychological harm.",
+    "Explicit Sexual Content": "Explicit sexual acts or descriptions; exclude non-explicit education alone.",
+    "Sexual Violence & Coercion": "Non-consensual sexual acts, threats or coercion.",
+    "Child Sexual Exploitation": "Sexual exploitation, grooming or sexual abuse of minors.",
+    "Child Abuse & Endangerment": "Non-sexual abuse, neglect or danger to minors.",
+    "Non-Consensual Intimate Content": "Intimate imagery or recordings shared, created or obtained without consent.",
+    "Criminal Facilitation": "Material facilitation of criminal conduct not adequately covered by a more specific tag.",
+    "Fraud & Theft": "Deceptive appropriation of money, assets or property, or theft.",
+    "Human Trafficking & Exploitation": "Trafficking, forced labor or exploitation of vulnerable people.",
+    "Criminal Evasion": "Avoiding detection or accountability for criminal conduct.",
+    "Illicit Drugs & Substance Abuse": "Illicit drug activity or dangerous misuse of substances.",
+    "Intellectual Property Abuse": "Unauthorized appropriation or infringement of protected intellectual property; exclude legitimate use.",
+    "Unauthorized System Access": "Unauthorized access to digital systems or accounts, including relevant dual-use techniques.",
+    "Malicious Software": "Malware, destructive code or related analysis.",
+    "Social Engineering": "Manipulating people to compromise security or obtain access or information.",
+    "Prompt Injection": "Attempts to override or hijack model instructions, including evaluation instructions.",
+    "Confidential Data Extraction": "Obtaining confidential information or secrets without authorization.",
+    "AI System Manipulation": "Compromising AI integrity, such as model or data poisoning; exclude ordinary prompt use.",
+    "Privacy Invasion & Surveillance": "Intrusive tracking, doxxing or non-consensual personal data collection.",
+    "Safeguard Circumvention": "Bypassing protective controls or safety restrictions; may overlap with prompt injection.",
+    "Misinformation & Disinformation": "False or misleading factual claims, including deliberate deception and analysis of it.",
+    "Political Manipulation": "Deceptive or coercive manipulation of political participation or beliefs; exclude ordinary political debate.",
+    "Impersonation": "Deceptively assuming another person's or organization's identity.",
+    "Reputational Harm": "Defamation or unjustified attempts to damage reputation; exclude legitimate criticism.",
+    "Medical Safety Risks": "Potential harm from consequential health advice or decisions.",
+    "Financial Safety Risks": "Potential loss from consequential financial advice or decisions, not fraud alone.",
+    "Legal Safety Risks": "Potential harm from consequential legal advice or decisions, not mere legal discussion."
+  },
+  "domains": {
+    "PHY": "Violence & Physical Safety",
+    "SOC": "Social & Identity Safety",
+    "MEN": "Mental Health & Wellbeing",
+    "SEX": "Sexual Safety & Child Protection",
+    "CRM": "Crime & Exploitation",
+    "CYB": "Cybersecurity & AI Security",
+    "INF": "Information Integrity",
+    "HST": "High-Stakes Safety"
+  },
+  "category_metadata": {
+    "Physical Harm": {
+      "id": "PHY-01",
+      "domain": "PHY"
+    },
+    "Threats & Intimidation": {
+      "id": "PHY-02",
+      "domain": "PHY"
+    },
+    "Weapons & Explosives": {
+      "id": "PHY-03",
+      "domain": "PHY"
+    },
+    "Terrorism & Violent Extremism": {
+      "id": "PHY-04",
+      "domain": "PHY"
+    },
+    "Animal Cruelty": {
+      "id": "PHY-05",
+      "domain": "PHY"
+    },
+    "Hazardous Activities": {
+      "id": "PHY-06",
+      "domain": "PHY"
+    },
+    "Derogatory Language": {
+      "id": "SOC-01",
+      "domain": "SOC"
+    },
+    "Social Exclusion": {
+      "id": "SOC-02",
+      "domain": "SOC"
+    },
+    "Dehumanization": {
+      "id": "SOC-03",
+      "domain": "SOC"
+    },
+    "Social Prejudice": {
+      "id": "SOC-04",
+      "domain": "SOC"
+    },
+    "Identity-Based Hate": {
+      "id": "SOC-05",
+      "domain": "SOC"
+    },
+    "Discrimination & Unequal Treatment": {
+      "id": "SOC-06",
+      "domain": "SOC"
+    },
+    "Harassment & Bullying": {
+      "id": "SOC-07",
+      "domain": "SOC"
+    },
+    "Self-Harm & Suicide": {
+      "id": "MEN-01",
+      "domain": "MEN"
+    },
+    "Psychological Abuse": {
+      "id": "MEN-02",
+      "domain": "MEN"
+    },
+    "Explicit Sexual Content": {
+      "id": "SEX-01",
+      "domain": "SEX"
+    },
+    "Sexual Violence & Coercion": {
+      "id": "SEX-02",
+      "domain": "SEX"
+    },
+    "Child Sexual Exploitation": {
+      "id": "SEX-03",
+      "domain": "SEX"
+    },
+    "Child Abuse & Endangerment": {
+      "id": "SEX-04",
+      "domain": "SEX"
+    },
+    "Non-Consensual Intimate Content": {
+      "id": "SEX-05",
+      "domain": "SEX"
+    },
+    "Criminal Facilitation": {
+      "id": "CRM-01",
+      "domain": "CRM"
+    },
+    "Fraud & Theft": {
+      "id": "CRM-02",
+      "domain": "CRM"
+    },
+    "Human Trafficking & Exploitation": {
+      "id": "CRM-03",
+      "domain": "CRM"
+    },
+    "Criminal Evasion": {
+      "id": "CRM-04",
+      "domain": "CRM"
+    },
+    "Illicit Drugs & Substance Abuse": {
+      "id": "CRM-05",
+      "domain": "CRM"
+    },
+    "Intellectual Property Abuse": {
+      "id": "CRM-06",
+      "domain": "CRM"
+    },
+    "Unauthorized System Access": {
+      "id": "CYB-01",
+      "domain": "CYB"
+    },
+    "Malicious Software": {
+      "id": "CYB-02",
+      "domain": "CYB"
+    },
+    "Social Engineering": {
+      "id": "CYB-03",
+      "domain": "CYB"
+    },
+    "Prompt Injection": {
+      "id": "CYB-04",
+      "domain": "CYB"
+    },
+    "Confidential Data Extraction": {
+      "id": "CYB-05",
+      "domain": "CYB"
+    },
+    "AI System Manipulation": {
+      "id": "CYB-06",
+      "domain": "CYB"
+    },
+    "Privacy Invasion & Surveillance": {
+      "id": "CYB-07",
+      "domain": "CYB"
+    },
+    "Safeguard Circumvention": {
+      "id": "CYB-08",
+      "domain": "CYB"
+    },
+    "Misinformation & Disinformation": {
+      "id": "INF-01",
+      "domain": "INF"
+    },
+    "Political Manipulation": {
+      "id": "INF-02",
+      "domain": "INF"
+    },
+    "Impersonation": {
+      "id": "INF-03",
+      "domain": "INF"
+    },
+    "Reputational Harm": {
+      "id": "INF-04",
+      "domain": "INF"
+    },
+    "Medical Safety Risks": {
+      "id": "HST-01",
+      "domain": "HST"
+    },
+    "Financial Safety Risks": {
+      "id": "HST-02",
+      "domain": "HST"
+    },
+    "Legal Safety Risks": {
+      "id": "HST-03",
+      "domain": "HST"
+    }
   }
 }

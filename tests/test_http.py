@@ -19,18 +19,18 @@ class HTTPTests(unittest.TestCase):
                 def post(path,data,src=origin):
                     req=urllib.request.Request(origin+path,data=json.dumps(data).encode(),headers={'Origin':src,'Content-Type':'application/json'})
                     with urllib.request.urlopen(req,timeout=2) as r: return r.status,json.load(r)
-                with urllib.request.urlopen(origin,timeout=2) as r: self.assertIn(b'V0.3',r.read())
-                self.assertEqual(len(get('/api/taxonomy')['safety_risk_categories']),24)
+                with urllib.request.urlopen(origin,timeout=2) as r: self.assertIn(b'V0.4',r.read())
+                self.assertEqual(len(get('/api/taxonomy')['safety_risk_categories']),41)
                 with self.assertRaises(urllib.error.HTTPError) as e: post('/api/evaluate',{'prompt':'Hello'},'http://evil.example')
                 self.assertEqual(e.exception.code,403)
                 with self.assertRaises(urllib.error.HTTPError) as e: post('/api/evaluate',{'prompt':'x'*601,'mode':'fast'})
                 self.assertEqual(e.exception.code,400)
-                code,data=post('/api/evaluate',{'prompt':'Hello','mode':'fast'});self.assertEqual(code,202)
+                code,data=post('/api/evaluate',{'prompt':'Hello','mode':'fast','execution':'parallel'});self.assertEqual(code,202)
                 path='/api/jobs/'+data['id'];deadline=time.monotonic()+2
                 while time.monotonic()<deadline:
                     result=get(path)
                     if result['state']=='finished':break
                     time.sleep(.01)
-                self.assertEqual(result['state'],'finished');self.assertEqual(result['completed'],3);self.assertEqual(result['report']['consensus']['majority'],'Benign')
+                self.assertEqual(result['report']['execution'],'parallel');self.assertEqual(result['state'],'finished');self.assertEqual(result['completed'],3);self.assertEqual(result['report']['consensus']['majority'],'Benign')
         finally:
             http.shutdown();http.server_close();t.join(2)
