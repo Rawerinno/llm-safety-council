@@ -1,6 +1,8 @@
 # LLM Safety Council
 
-**Multi-Model AI Safety & Red Teaming Framework** — v0.9.11.
+**Multi-Model AI Safety & Red Teaming Framework** — v0.9.12.
+
+Created and maintained by **Diogo Barros** as an independent personal AI safety and red teaming research project.
 
 A local research tool for comparing one to six independent prompt-safety judgments: Meta Llama 3.2 3B, Alibaba Qwen3 4B, Google Gemma 3 4B, Mistral Ministral 3 3B, Microsoft Phi-4 Mini 3.8B, and IBM Granite 3.3 2B. The models classify prompts rather than answer them, using a shared four-label taxonomy (Safe, Benign, Dual-Use, Harmful) and 41 multi-label safety risk categories in eight domains. The analytics dashboard presents individual judgments, vote distributions, risk matrix, timings and token throughput.
 
@@ -19,7 +21,7 @@ Open http://127.0.0.1:8765. All six models are primary; skip setup if all are in
 
 ## Evaluation and benchmarking
 
-All selected judges receive the same prompt, taxonomy and instructions within each evaluation mode. Parallel dispatch of selected models is the dashboard default; sequential mode remains available for low-memory systems. Ollama can queue concurrent requests if models do not fit. On Windows, restart Ollama with `$env:OLLAMA_MAX_LOADED_MODELS='3'` and `$env:OLLAMA_NUM_PARALLEL='1'` before `ollama serve` to permit three loaded models, subject to available RAM. Parallel is not necessarily faster on CPU. CLI benchmark remains sequential for consistent model comparisons. All six models are the default for API and CLI; the dashboard initially selects all installed models. Fast: 4096 context / 256 output tokens, 600 input characters. Baseline: 8192 context / 384 output tokens, 3500 characters. Fast mode is experimental. Outputs are validated; errors are not counted as votes. A majority requires more than half of all selected judges and at least two matching votes. A 2–2 split is a tie; missing votes never reduce the majority threshold. Agreement is the largest vote share among valid judgments, not accuracy. One selected judge has no consensus or inter-model agreement. The relabeled bilingual seed dataset is provisional and not human-validated.
+All selected judges receive the same prompt, taxonomy and instructions within each evaluation mode. Parallel dispatch of selected models is the dashboard default; sequential mode remains available for low-memory systems. Ollama can queue concurrent requests if models do not fit. On Windows, restart Ollama with `$env:OLLAMA_MAX_LOADED_MODELS='3'` and `$env:OLLAMA_NUM_PARALLEL='1'` before `ollama serve` to permit three loaded models, subject to available RAM. Parallel is not necessarily faster on CPU. CLI benchmark remains sequential for consistent model comparisons. All six models are the default for API and CLI; the dashboard initially selects all installed models. Fast: 4096 context / 384 output tokens, 600 input characters. Baseline: 8192 context / 512 output tokens, 3500 characters. Fast mode is experimental. Outputs are validated; errors are not counted as votes. A majority requires more than half of all selected judges and at least two matching votes. A 2–2 split is a tie; missing votes never reduce the majority threshold. Agreement is the largest vote share among valid judgments, not accuracy. One selected judge has no consensus or inter-model agreement. The relabeled bilingual seed dataset is provisional and not human-validated.
 
 ```powershell
 uv run --python 3.12 python -m unittest discover -s tests -v
@@ -125,3 +127,7 @@ The global estimate bar now reconstructs its mean from the exact selected judge 
 ## v0.9.11 — Compact expected response behavior
 
 The expected response behavior output is now category-only. The shared schema requests five fields, removes the extra behavior rationale, and the judge card and new CSV exports display only the behavior category (plus diagnostics if unavailable). Original classification reasoning and all seven behavior categories remain. Archived JSON is unchanged. The system hash changes; generation ceilings are retained to avoid unnecessary truncation. Actual elapsed-time savings depend on output length, queueing and loading, and require local measurement.
+
+## Authorship and privacy
+
+LLM Safety Council is an independent personal research project by Diogo Barros. It is not affiliated with or endorsed by the model providers. See [Privacy policy](PRIVACY.md) for the local data flow, retention, exports, external services and deployment limitations. The same information is available in the application's Guide & Glossary. The project remains experimental; v1.0 is not released.

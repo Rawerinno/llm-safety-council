@@ -50,3 +50,6 @@ button.secondary,#clear-prompt{background:transparent;color:var(--ink);border-co
 
 /* Compact category-only expected behavior card. */
 .expected-behavior{padding:10px 12px}.expected-behavior .behavior-verdict{line-height:1.35}
+
+/* Project attribution and privacy notice */
+.project-credit{border:1px solid var(--line);border-radius:12px;padding:18px;margin:12px 0 20px}.project-credit h4{font-size:21px;margin:4px 0 8px}.project-credit p{line-height:1.55}.project-credit a,#settings-panel a,footer a{color:var(--accent)}#guide-model-table code{overflow-wrap:anywhere}#guide-privacy,#guide-about{scroll-margin-top:80px}

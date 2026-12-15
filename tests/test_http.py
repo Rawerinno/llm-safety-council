@@ -19,7 +19,8 @@ class HTTPTests(unittest.TestCase):
                 def post(path,data,src=origin):
                     req=urllib.request.Request(origin+path,data=json.dumps(data).encode(),headers={'Origin':src,'Content-Type':'application/json'})
                     with urllib.request.urlopen(req,timeout=2) as r: return r.status,json.load(r)
-                with urllib.request.urlopen(origin,timeout=2) as r: self.assertIn(b'V0.9.11',r.read())
+                with urllib.request.urlopen(origin,timeout=2) as r:
+                    page=r.read();self.assertIn(b'V0.9.12',page);self.assertIn(b'Diogo Barros',page);self.assertIn(b'id="guide-privacy"',page);self.assertIn(b'id="guide-model-table"',page)
                 for mark in ('meta','qwen','gemma','mistral','microsoft','ibm'):
                     with urllib.request.urlopen(origin+'/assets/model-logos/'+mark+'.svg',timeout=2) as r:
                         self.assertEqual(r.headers.get_content_type(),'image/svg+xml');self.assertIn(b'<svg',r.read())
