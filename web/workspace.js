@@ -1,5 +1,6 @@
 'use strict';
 function workspaceUpdate(){
+ $('workspace-supported').textContent=catalog.length;
  $('workspace-installed').textContent=available.size;
  $('workspace-selected').textContent=models.length;
  $('workspace-pairs').textContent=pairsFor(models.length).length;

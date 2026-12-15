@@ -1,5 +1,5 @@
 'use strict';
-const catalog=[{id:'llama3.2:3b',name:'Llama',vendor:'Meta · 3B'},{id:'qwen3:4b',name:'Qwen',vendor:'Alibaba · 4B'},{id:'gemma3:4b',name:'Gemma',vendor:'Google · 4B'},{id:'ministral-3:3b',name:'Ministral',vendor:'Mistral AI · 3B'},{id:'phi4-mini:3.8b',name:'Phi-4 Mini',vendor:'Microsoft · 3.8B'},{id:'granite3.3:2b',name:'Granite 3.3',vendor:'IBM · 2B'}];
+const catalog=[{id:'llama3.2:3b',name:'Llama',vendor:'Meta · 3B'},{id:'qwen3:4b',name:'Qwen',vendor:'Alibaba · 4B'},{id:'gemma3:4b',name:'Gemma',vendor:'Google · 4B'},{id:'ministral-3:3b',name:'Ministral',vendor:'Mistral AI · 3B'},{id:'phi4-mini:3.8b',name:'Phi-4 Mini',vendor:'Microsoft · 3.8B'},{id:'granite3.3:2b',name:'Granite 3.3',vendor:'IBM · 2B'},{id:'deepseek-r1:1.5b',name:'DeepSeek R1',vendor:'DeepSeek · 1.5B'}];
 let models=catalog.slice(0,3).map(m=>m.id),available=new Set(),busy=false,checking=false;
 const modelName=id=>catalog.find(m=>m.id===id)?.name||id;
 const modelColor=id=>'m'+(catalog.findIndex(m=>m.id===id)+1);
@@ -48,7 +48,7 @@ async function check(){
 $('refresh-models').onclick=check;
 $('select-all').onclick=()=>{applySelection([...available]);renderChoices();};
 $('preset-original').onclick=()=>{applySelection(catalog.slice(0,3).map(m=>m.id).filter(m=>available.has(m)));renderChoices();};
-$('preset-new').onclick=()=>{applySelection(catalog.slice(-2).map(m=>m.id).filter(m=>available.has(m)));renderChoices();};
+$('preset-new').onclick=()=>{applySelection(catalog.filter(m=>['phi4-mini:3.8b','granite3.3:2b'].includes(m.id)).map(m=>m.id).filter(m=>available.has(m)));renderChoices();};
 $('preset-clear').onclick=()=>{applySelection([]);renderChoices();};
 $('execution').onchange=concurrencyControls;
 function fmt(x, digits=2){return typeof x==='number'&&Number.isFinite(x)?x.toFixed(digits):'—';}

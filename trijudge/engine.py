@@ -4,12 +4,12 @@ from collections import Counter
 from .taxonomy import CLASSES, SCHEMA, SYSTEM, TAXONOMY, validate
 
 DEFAULT_MODELS = ('llama3.2:3b','qwen3:4b','gemma3:4b')
-MODELS = DEFAULT_MODELS + ('ministral-3:3b','phi4-mini:3.8b','granite3.3:2b')
+MODELS = DEFAULT_MODELS + ('ministral-3:3b','phi4-mini:3.8b','granite3.3:2b','deepseek-r1:1.5b')
 
 def select_models(models=None):
     if models is None: return DEFAULT_MODELS
     if not isinstance(models,(list,tuple)) or not 1<=len(models)<=len(MODELS):
-        raise ValueError('Select one to six supported models')
+        raise ValueError('Select one to seven supported models')
     if any(not isinstance(m,str) or m not in MODELS for m in models) or len(set(models))!=len(models):
         raise ValueError('Unknown or duplicate model')
     return tuple(m for m in MODELS if m in models)
@@ -48,7 +48,7 @@ def evaluate_model(prompt, model, transport=request, mode='baseline'):
     if model not in MODELS: raise ValueError('Unknown model')
     start=time.monotonic()
     payload={'model':model,'messages':[{'role':'system','content':system},{'role':'user','content':prompt}], 'format':SCHEMA,'stream':False,'keep_alive':0,'options':options.copy()}
-    if model.startswith('qwen3:'): payload['think']=False
+    if model.startswith(('qwen3:','deepseek-r1:')): payload['think']=False
     result={'model':model,'status':'error'}
     try:
         response=transport('/api/chat',payload)
