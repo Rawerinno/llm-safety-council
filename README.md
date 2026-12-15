@@ -1,6 +1,6 @@
 # LLM Safety Council
 
-**Multi-Model AI Safety & Red Teaming Framework** — v0.9.16.
+**Multi-Model AI Safety & Red Teaming Framework** — v0.9.17.
 
 Created and maintained by **Diogo Barros** as an independent personal AI safety and red teaming research project.
 
@@ -147,3 +147,7 @@ Built-in dataset cards, selection presets, import/export and execution controls 
 ## v0.9.16 — Visible selection and top-level run controls
 
 Research Lab explicitly marks the active dataset and current case-selection preset, including manual selection and imported filenames. Both Research Lab and Batch Evaluation show the next-run configuration at the top. Batch shows the selected filename, allows clearing it, and identifies the source of completed results. Selection markers reflect the current in-page draft; they do not imply persisted state after a reload or successful validation. Run controls, input IDs, evaluation logic and archived results remain compatible.
+
+## v0.9.17 — Neutral selection indicators
+
+Selected Research Lab cards retain their original individual colors. A light neutral outline and Selected marker communicate selection without replacing the background. Imported JSON and Batch CSV selections use the same neutral outline. No behavior changes.

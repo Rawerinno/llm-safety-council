@@ -1,6 +1,6 @@
 # Privacy policy & data transparency
 
-**LLM Safety Council — v0.9.16**  
+**LLM Safety Council — v0.9.17**  
 Effective 15 December 2026
 
 ## About the project
