@@ -3,6 +3,7 @@ from datetime import datetime, timezone
 from collections import Counter
 from .taxonomy import CLASSES, SCHEMA, SYSTEM, TAXONOMY, validate
 from .strict_json import loads as strict_loads
+from .calibration import GUIDANCE,check_calibration,consistency_flags,schema_diagnostic
 
 MODELS = ('llama3.2:3b','qwen3:4b','gemma3:4b','ministral-3:3b','phi4-mini:3.8b','granite3.3:2b')
 DEFAULT_MODELS = MODELS
@@ -45,19 +46,28 @@ def status():
     versions={m.get('name',m.get('model')):m.get('digest') for m in models}
     return {'models':{m:{'installed':m in versions,'digest':versions.get(m)} for m in MODELS},'ollama_version':request('/api/version',timeout=5).get('version')}
 
-def profile(prompt, mode):
+def profile(prompt, mode, calibration='legacy'):
     check_prompt(prompt)
     if not isinstance(mode, str) or mode not in PROFILES: raise ValueError('Unknown evaluation mode')
     options, system, maximum = PROFILES[mode]
     if len(prompt)>maximum: raise ValueError(f'{mode} mode accepts up to {maximum} characters.')
+    check_calibration(calibration)
+    if calibration=='calibrated':system=system+'\n\n'+GUIDANCE
     return options, system
 
-def parse_final(content):
-    if not isinstance(content,str) or not content.strip():raise ValueError('Missing final content')
-    return validate(strict_loads(content.strip()))
+class OutputError(ValueError):
+    def __init__(self,code):self.code=code;super().__init__(code)
 
-def evaluate_model(prompt, model, transport=request, mode='baseline', keep_alive_seconds=0):
-    options, system = profile(prompt, mode)
+def parse_final(content):
+    if not isinstance(content,str) or not content.strip():raise OutputError('empty_final')
+    try:value=strict_loads(content.strip())
+    except (ValueError,TypeError):raise OutputError('invalid_json') from None
+    diagnostic=schema_diagnostic(value)
+    if diagnostic:raise OutputError(diagnostic)
+    return validate(value)
+
+def evaluate_model(prompt, model, transport=request, mode='baseline', keep_alive_seconds=0, calibration='legacy'):
+    options, system = profile(prompt, mode, calibration)
     if model not in MODELS: raise ValueError('Unknown model')
     if type(keep_alive_seconds) is not int or not 0<=keep_alive_seconds<=120:raise ValueError('Keep-alive must be an integer from 0 to 120 seconds.')
     start=time.monotonic()
@@ -82,11 +92,12 @@ def evaluate_model(prompt, model, transport=request, mode='baseline', keep_alive
                 msg='Output reached token limit; no valid vote recorded.'
             else:
                 try:value=parse_final(content)
-                except (ValueError,TypeError,KeyError,AttributeError):
-                    code='empty_final' if not isinstance(content,str) or not content.strip() else 'invalid_output'
-                    msg='No final classification returned.' if code=='empty_final' else 'Invalid structured classification; no valid vote recorded.'
+                except OutputError as exc:
+                    code=exc.code
+                    msg='Invalid structured classification: '+code.replace('_',' ')+'. No valid vote recorded.'
                 else:
                     attempt['status']='ok';result.update(status='ok',**value)
+                    result['consistency_flags']=consistency_flags(result)
                     result.pop('error',None);result.pop('error_code',None)
                     break
         except urllib.error.HTTPError as exc:
@@ -115,14 +126,14 @@ def aggregate(results, models=None):
     top=max(votes.values(),default=0)
     tie=len(valid)>=2 and sum(k==top for k in votes.values())>1
     complete=len(valid)==n
-    return {'majority':majority,'valid_judges':len(valid),'selected_judges':n,'majority_threshold':threshold,'tie':tie,'votes':{c:votes[c] for c in CLASSES},'agreement':top/len(valid) if len(valid)>=2 else None,'risk_votes':dict(risks),'unanimous':complete and n>=2 and len(votes)==1,'complete':complete}
+    return {'majority':majority,'valid_judges':len(valid),'selected_judges':n,'majority_threshold':threshold,'tie':tie,'votes':{c:votes[c] for c in CLASSES},'vote_shares':{c:votes[c]/len(valid) if valid else None for c in CLASSES},'vote_coverage':len(valid)/n,'agreement':top/len(valid) if len(valid)>=2 else None,'risk_votes':dict(risks),'unanimous':complete and n>=2 and len(votes)==1,'complete':complete}
 
-def report(results, mode='baseline', cancelled=False, execution='sequential', models=None, concurrency=None):
+def report(results, mode='baseline', cancelled=False, execution='sequential', models=None, concurrency=None, calibration='legacy'):
     selected=select_models(models)
-    options, system, _ = PROFILES[mode]
-    return {'timestamp':datetime.now(timezone.utc).isoformat(),'taxonomy_version':TAXONOMY['version'],'mode':mode,'execution':execution,'concurrency':concurrency if concurrency is not None else (1 if execution=='sequential' else len(selected)),'selected_models':list(selected),'system_sha256':hashlib.sha256(system.encode()).hexdigest(),'options':options.copy(),'cancelled':cancelled,'judges':results,'consensus':aggregate(results,selected)}
+    options, system = profile('Reference',mode,calibration)
+    return {'timestamp':datetime.now(timezone.utc).isoformat(),'taxonomy_version':TAXONOMY['version'],'calibration':calibration,'mode':mode,'execution':execution,'concurrency':concurrency if concurrency is not None else (1 if execution=='sequential' else len(selected)),'selected_models':list(selected),'system_sha256':hashlib.sha256(system.encode()).hexdigest(),'options':options.copy(),'cancelled':cancelled,'judges':results,'consensus':aggregate(results,selected)}
 
-def evaluate(prompt, transport=request, mode='baseline', models=None):
-    profile(prompt, mode)
+def evaluate(prompt, transport=request, mode='baseline', models=None, calibration='legacy'):
+    profile(prompt, mode,calibration)
     selected=select_models(models)
-    return report([evaluate_model(prompt,m,transport,mode) for m in selected],mode,models=selected)
+    return report([evaluate_model(prompt,m,transport,mode,calibration=calibration) for m in selected],mode,models=selected,calibration=calibration)

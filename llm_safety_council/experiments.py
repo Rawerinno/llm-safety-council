@@ -4,6 +4,8 @@ from datetime import datetime, timezone
 from contextlib import closing
 from pathlib import Path
 from . import __version__
+from .engine import report
+from .calibration import consistency_flags
 
 MAX_ARCHIVES=100
 MAX_BYTES=12*1024*1024
@@ -34,6 +36,7 @@ class ExperimentStore:
         ident=secrets.token_urlsafe(24)
         created=datetime.now(timezone.utc).isoformat()
         summary={k:run[k] for k in ('state','mode','execution','concurrency','selected_models','taxonomy_version','dataset_sha256')}
+        summary['calibration']=run.get('calibration','legacy')
         summary.update(cases=len(run['cases']),recorded=len(run['records']),reviewed=run['scores']['reviewed']['cases'],app_version=run.get('app_version','unknown'))
         with closing(self.connect()) as db,db:
             db.execute('BEGIN IMMEDIATE')
@@ -55,12 +58,20 @@ class ExperimentStore:
         with closing(self.connect()) as db,db:
             return db.execute('DELETE FROM experiments WHERE id=?',(ident,)).rowcount>0
 
-def compare(a,b,partition):
+def compare(a,b,partition,calibration_ab=False):
+    if type(calibration_ab) is not bool:raise ValueError('Invalid comparison type.')
     if partition not in ('reviewed','provisional'):raise ValueError('Invalid reference partition.')
     x,y=a['run'],b['run']
     reasons=[]
     for field in ('dataset_sha256','taxonomy_version','mode','execution','concurrency','selected_models','app_version','system_sha256','options'):
+        if calibration_ab and field=='system_sha256':continue
         if x.get(field)!=y.get(field) or x.get(field) is None:reasons.append(field)
+    if calibration_ab:
+        if (x.get('calibration'),y.get('calibration'))!=('legacy','calibrated'):reasons.append('A must be Legacy and B Calibrated')
+        if x.get('app_version')!=__version__ or y.get('app_version')!=__version__:reasons.append('A/B requires runs from this application version')
+        for run in (x,y):
+            if run.get('calibration') in ('legacy','calibrated') and run.get('system_sha256')!=report([],run['mode'],models=run['selected_models'],calibration=run['calibration'])['system_sha256']:reasons.append('unverified instruction hash')
+    elif x.get('calibration','legacy')!=y.get('calibration','legacy'):reasons.append('calibration')
     def env(run):
         e=run.get('environment') or {}
         if not e.get('ollama_version'):return None
@@ -71,6 +82,19 @@ def compare(a,b,partition):
     px,py=x['scores'][partition],y['scores'][partition]
     if not px['cases'] or px['cases']!=py['cases'] or px['completed']!=px['cases'] or py['completed']!=py['cases']:reasons.append('reference partition coverage')
     metrics=('accuracy_all','coverage','macro_f1','mean_latency_seconds')
+    def diagnostics(run,model):
+        refs={c['id']:c for c in run['cases'] if c['reviewed']==(partition=='reviewed')}
+        valid=flags=errors=annotated=extra=missing=0
+        for entry in run['records']:
+            ref=refs.get(entry['case_id'])
+            if ref is None:continue
+            j=next((j for j in entry['report']['judges'] if j['model']==model),None)
+            if not j or j['status']!='ok':errors+=1;continue
+            valid+=1;flags+=bool(consistency_flags(j))
+            if ref['risks'] is not None:
+                annotated+=1;actual=set(j['safety_risk_categories']);expected=set(ref['risks'])
+                extra+=len(actual-expected);missing+=len(expected-actual)
+        return {'valid':valid,'errors':errors,'flagged':flags,'annotated_valid':annotated,'extra_tags':extra,'missing_tags':missing}
     rows=[]
     for m in px['metrics']:
         other=next((z for z in py['metrics'] if z['model']==m['model']),None)
@@ -78,8 +102,10 @@ def compare(a,b,partition):
         row={'model':m['model'],'a':{k:m[k] for k in metrics},'b':{k:other[k] for k in metrics},'delta':{}}
         for k in metrics:
             row['delta'][k]=other[k]-m[k] if not reasons and m[k] is not None and other[k] is not None else None
+        if calibration_ab and m['model']!='Council':
+            row['diagnostics_a']=diagnostics(x,m['model']);row['diagnostics_b']=diagnostics(y,m['model'])
         rows.append(row)
-    return {'comparable':not reasons,'differences':reasons,'partition':partition,'rows':rows}
+    return {'calibration_ab':calibration_ab,'comparable':not reasons,'differences':reasons,'partition':partition,'rows':rows}
 
 def report_html(archive):
     """Static self-contained report, no raw reference prompts or judge reasoning."""
@@ -102,7 +128,7 @@ def report_html(archive):
                 z=row[probe]
                 parts.append(f'<tr><td>{esc(row["model"])}</td><td>{probe}</td><td>{z["valid_pairs"]}/{z["eligible"]}</td><td>{pct(z["agreement"])}</td><td>{pct(z["both_correct_rate"])}</td></tr>')
         parts.append('</tbody></table>')
-    provenance={k:run.get(k) for k in ('app_version','mode','execution','concurrency','selected_models','taxonomy_version','dataset_sha256','system_sha256','options','environment','state')}
+    provenance={k:run.get(k) for k in ('app_version','calibration','mode','execution','concurrency','selected_models','taxonomy_version','dataset_sha256','system_sha256','options','environment','state')}
     return ('<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
       '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'; base-uri \'none\'; form-action \'none\'"><title>LLM Safety Council research report</title>'
       '<style>body{font:15px/1.5 system-ui,sans-serif;max-width:950px;margin:36px auto;padding:0 20px;color:#15232f}h1{font-size:30px}h2{border-top:2px solid #286f73;padding-top:18px}table{border-collapse:collapse;width:100%;margin-bottom:20px;font-size:13px}th,td{text-align:left;padding:9px;border-bottom:1px solid #ccc}th{background:#edf4f6}progress{width:85px;accent-color:#286f73}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#eef2f5;padding:12px}tr{break-inside:avoid}@media print{body{margin:0;padding:0}h2{break-after:avoid}}</style></head><body>'

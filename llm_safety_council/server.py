@@ -135,18 +135,18 @@ class Handler(BaseHTTPRequestHandler):
         if self.path not in ('/api/evaluate','/api/batch','/api/research'): return self.send(404,{'error':'Not found'})
         try:
             data=self.read_json(2*1024*1024 if self.path in ('/api/batch','/api/research') else 64000)
-            mode=data.get('mode','baseline');execution=data.get('execution','parallel');models=data.get('models');concurrency=data.get('concurrency')
+            mode=data.get('mode','baseline');calibration=data.get('calibration','legacy');execution=data.get('execution','parallel');models=data.get('models');concurrency=data.get('concurrency')
             save=data.get('save_history',False);keep=data.get('save_prompt',False)
             if self.path=='/api/research':
                 refs=validate_cases(data['cases'],mode)
                 try:environment=status()
                 except Exception:environment=None
                 research={'cases':refs,'dataset_sha256':fingerprint(refs),'taxonomy_version':TAXONOMY['version'],'environment':environment}
-                job_id=JOBS.start_cases([(c['id'],c['prompt']) for c in refs],mode,execution,models,save,keep,research=research,concurrency=concurrency)
+                job_id=JOBS.start_cases([(c['id'],c['prompt']) for c in refs],mode,execution,models,save,keep,research=research,concurrency=concurrency,calibration=calibration)
             elif self.path=='/api/batch':
                 cases=parse_batch(data['csv'],mode)
-                job_id=JOBS.start_cases(cases,mode,execution,models,save,keep,concurrency=concurrency)
-            else:job_id=JOBS.start(data['prompt'],mode,execution,models,save,keep,concurrency=concurrency)
+                job_id=JOBS.start_cases(cases,mode,execution,models,save,keep,concurrency=concurrency,calibration=calibration)
+            else:job_id=JOBS.start(data['prompt'],mode,execution,models,save,keep,concurrency=concurrency,calibration=calibration)
             return self.send(202,{'id':job_id})
         except RuntimeError: return self.send(409,{'error':'An evaluation is already running.'})
         except ValueError as exc: return self.send(400,{'error':str(exc)})
