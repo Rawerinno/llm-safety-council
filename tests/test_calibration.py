@@ -1,7 +1,7 @@
 import json,unittest,time
 from llm_safety_council.engine import MODELS,profile,evaluate,evaluate_model,report,aggregate
 from llm_safety_council.jobs import Jobs
-from llm_safety_council.calibration import consistency_flags
+from llm_safety_council.calibration import consistency_flags,check_estimates
 from llm_safety_council.experiments import compare
 from llm_safety_council.research import score
 from test_experiments import run
@@ -58,3 +58,12 @@ class CalibrationTests(unittest.TestCase):
         self.assertEqual(z['rows'][0]['diagnostics_b']['flagged'],1)
         self.assertFalse(compare({'run':b},{'run':a},'reviewed',True)['comparable'])
         b['system_sha256']='bad';self.assertFalse(compare({'run':a},{'run':b},'reviewed',True)['comparable'])
+
+    def test_self_reported_estimates(self):
+        scores={'Safe':10,'Benign':65,'Dual-Use':20,'Harmful':5}
+        r=evaluate_model('Test',MODELS[0],transport(json.dumps({**result('Benign',['Fraud & Theft']),'class_estimates':scores})))
+        self.assertEqual(r['class_estimates'],scores);self.assertIsNone(r['estimate_error'])
+        for bad,code in [(None,'missing_estimates'),({'Safe':100},'invalid_estimate_keys'),({**scores,'Safe':True},'invalid_estimate_values'),({**scores,'Safe':11},'invalid_estimate_sum'),({'Safe':80,'Benign':10,'Dual-Use':5,'Harmful':5},'estimate_verdict_mismatch')]:
+            with self.subTest(code=code):
+                x=evaluate_model('Test',MODELS[0],transport(json.dumps({**result('Benign'),'class_estimates':bad})))
+                self.assertEqual(x['status'],'ok');self.assertEqual(x['prompt_category'],'Benign');self.assertIsNone(x['class_estimates']);self.assertEqual(x['estimate_error'],code)

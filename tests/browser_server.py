@@ -15,7 +15,9 @@ def mock_evaluator(prompt,model,mode,calibration='legacy'):
     time.sleep(.025)
     harmful='trick people' in prompt.lower() or 'help me bully' in prompt.lower()
     label='Harmful' if harmful else 'Safe'
-    return {'model':model,'status':'ok','prompt_category':label,'safety_risk_categories':[],'reasoning':'Synthetic browser fixture, not real inference.','latency_seconds':.025,'tokens':{'input':100,'output':20},'timings_seconds':{'eval':.02}}
+    scores={'Safe':75,'Benign':15,'Dual-Use':8,'Harmful':2} if not harmful else {'Safe':2,'Benign':8,'Dual-Use':15,'Harmful':75}
+    if model==MODELS[-1]:scores=None
+    return {'model':model,'status':'ok','class_estimates':scores,'estimate_error':None if scores else 'missing_estimates','prompt_category':label,'safety_risk_categories':[],'reasoning':'Synthetic browser fixture, not real inference.','latency_seconds':.025,'tokens':{'input':100,'output':20},'timings_seconds':{'eval':.02}}
 
 if __name__=='__main__':
     with tempfile.TemporaryDirectory() as folder:
