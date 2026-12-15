@@ -173,3 +173,27 @@ button.secondary,#clear-prompt{background:transparent;color:var(--ink);border-co
 #research-panel .lab-steps div:nth-child(2){background:#192d46;border-color:#3a577a}
 #research-panel .lab-steps div:nth-child(3){background:#2b2941;border-color:#54476f}
 @media(max-width:680px){#research-panel .lab-transfer-grid{grid-template-columns:minmax(0,1fr)}#research-panel .lab-dataset-card{min-height:125px}#research-panel .lab-run-actions button{flex:1 1 140px}}
+
+/* v0.9.16 — clearly visible draft selections and top-of-page execution */
+#research-panel .lab-run-group{margin:16px 0 18px;border-color:#45796e;background:linear-gradient(130deg,#142c32,#142333 70%)}
+#research-panel .lab-choice-state[hidden]{display:none}
+#research-panel .lab-choice-state{align-self:flex-end;font-size:11px;font-weight:750;color:#a6f5dd;background:#173c35;border:1px solid #5cc9a5;border-radius:6px;padding:3px 8px;line-height:1.4}
+#research-panel button[aria-pressed="true"]{border-color:#64e7bc;box-shadow:inset 0 0 0 2px #64e7bc,0 0 14px #45cba522;background:linear-gradient(145deg,#1b403e,#1a293a)}
+#research-panel button[aria-pressed="true"]:disabled{opacity:.82}
+#research-panel .lab-import-box.file-selected,#batch-panel .batch-file-box.file-selected{border:2px solid #64e7bc;background:#16332f}
+.file-selection-label{font-size:13px;font-weight:700;color:#b8cce0;overflow-wrap:anywhere;margin:6px 0 10px}
+.file-selected .file-selection-label{color:#a6f5dd}
+.run-config-summary{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,140px),1fr));gap:7px;margin:12px 0}
+.run-config-item{min-width:0;display:flex;flex-direction:column;gap:4px;padding:9px 11px;background:#10202d;border:1px solid #3b5263;border-radius:8px;overflow-wrap:anywhere}
+.run-config-item span{font-size:11px;color:#a9bacd}
+.run-config-item strong{font-size:13px;color:#e3f3ff;font-weight:650;line-height:1.45}
+#batch-panel .batch-control-group{min-width:0;padding:16px;margin:14px 0;border:1px solid #35495e;border-radius:12px;background:#111c29}
+#batch-panel .lab-run-group{border-color:#45796e;background:linear-gradient(130deg,#142c32,#142333 70%)}
+#batch-panel .lab-group-heading h3{margin:0 0 5px}
+#batch-panel .lab-group-heading p{margin:0 0 12px;color:#aabed2;font-size:13px}
+#batch-panel .lab-group-heading a{color:var(--accent)}
+#batch-panel .batch-file-box{padding:14px;border:1px dashed #536c87;border-radius:10px;background:#142233;min-width:0;margin-bottom:12px}
+#batch-panel .batch-file-box input{display:block;width:100%;max-width:100%;font-size:13px;color:#c2d4e6}
+#batch-panel .batch-file-box input::file-selector-button{border:1px solid #456581;border-radius:7px;background:#233b52;color:#e1efff;padding:8px 10px;margin-right:8px;cursor:pointer}
+#batch-panel .batch-file-box small{display:block;margin-top:8px;color:#a9bacd;font-size:12px}
+@media(max-width:600px){.run-config-summary{grid-template-columns:repeat(2,minmax(0,1fr))}#batch-panel .batch-control-group{padding:12px}}

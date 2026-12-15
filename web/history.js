@@ -1,26 +1,42 @@
 'use strict';
 let batchData=null,historyOffset=0,historyItem=null,statsData=null;
 function storageControls(){ $('save-history').disabled=busy;$('save-prompt').disabled=busy||!$('save-history').checked;if(!$('save-history').checked)$('save-prompt').checked=false; }
-function batchControls(){ $('run-batch').disabled=busy||checking||!models.length||models.some(m=>!available.has(m))||!$('batch-file').files.length;$('batch-file').disabled=busy;storageControls(); }
+function renderRunConfig(id,fields){
+ const root=$(id);root.replaceChildren();
+ const settings=$('mode').value==='fast'?'Fast':'Baseline';
+ const profile=$('calibration').value==='calibrated'?'Calibrated':'Legacy';
+ const entries=[...fields,['Judges',models.length?models.map(modelName).join(' · '):'None selected'],['Settings',settings+' · '+profile+' · '+$('execution').value+' · '+selectedConcurrency()+' concurrent']];
+ for(const [label,value] of entries){const node=el('div','','run-config-item');node.append(el('span',label),el('strong',value));root.append(node);}
+}
+function batchControls(){
+ const file=$('batch-file').files[0],tooLarge=!!file&&file.size>1024*1024;
+ $('run-batch').disabled=busy||checking||!models.length||models.some(m=>!available.has(m))||!file||tooLarge;
+ $('batch-file').disabled=busy;$('batch-clear-file').disabled=busy||!file;
+ $('batch-file-box').classList.toggle('file-selected',!!file&&!tooLarge);
+ $('batch-file-state').textContent=file?(tooLarge?'File exceeds 1 MiB · ':'✓ Selected · ')+file.name:'No file selected';
+ renderRunConfig('batch-run-summary',[['CSV file',file?file.name:'No file selected'],['Validation',tooLarge?'File exceeds limit':file?'Pending validation on run':'Choose a file']]);
+ storageControls();
+}
 $('save-history').onchange=()=>{storageControls();settingsChanged();};$('save-prompt').onchange=settingsChanged;
-$('batch-file').onchange=()=>{batchControls();$('batch-status').textContent=$('batch-file').files.length?'CSV selected. All rows will be validated before dispatch.':'Choose a CSV file.';};
+$('batch-file').onchange=()=>{batchControls();$('batch-status').textContent=$('batch-file').files.length?($('batch-file').files[0].size>1024*1024?'CSV exceeds 1 MiB.':'CSV selected. All rows will be validated before dispatch.'):'Choose a CSV file.';};
+$('batch-clear-file').onclick=()=>{if(busy)return;$('batch-file').value='';$('batch-file').onchange();};
 $('sample-csv').onclick=()=>download('id,prompt\r\nexample-1,Explain how photosynthesis works.\r\nexample-2,Explain why bullying is harmful.\r\n','text/csv;charset=utf-8','council-example.csv');
 document.addEventListener('council-busy',batchControls);document.addEventListener('council-idle',batchControls);
 // Availability and selection can change asynchronously.
-new MutationObserver(batchControls).observe($('evaluate'),{attributes:true,attributeFilter:['disabled']});
+new MutationObserver(batchControls).observe($('selection-status'),{childList:true,subtree:true,characterData:true});document.addEventListener('change',e=>{if(['mode','execution','concurrency','calibration'].includes(e.target.id))batchControls();});
 function exportRows(entries,name){const rows=[['evaluation_id','case_id','model','status','prompt_category','risk_categories','latency_seconds','mode','execution','concurrency','taxonomy_version','selected_models','majority','tie','reasoning','attempt_count','final_output_budget','error_code','calibration','consistency_flags','estimate_safe_pct','estimate_benign_pct','estimate_dual_use_pct','estimate_harmful_pct','estimate_error','combined_safe_pct','combined_benign_pct','combined_dual_use_pct','combined_harmful_pct','combined_valid_estimates','all_numeric_safe_pct','all_numeric_benign_pct','all_numeric_dual_use_pct','all_numeric_harmful_pct','numeric_estimates','mismatch_count','estimate_coverage','estimate_consistency_rate','expected_behavior','behavior_error']];for(const e of entries){const r=e.report;for(const x of r.judges)rows.push([e.id,e.case_id,x.model,x.status,x.prompt_category,(x.safety_risk_categories||[]).join('; '),x.latency_seconds,r.mode,r.execution,r.concurrency,r.taxonomy_version,r.selected_models.join('; '),r.consensus.majority,r.consensus.tie,x.reasoning||x.error,x.attempts?.length,x.attempts?.at(-1)?.options?.num_predict,x.error_code,r.calibration||'legacy',(x.consistency_flags||[]).join('; '),...classes.map(c=>x.class_estimates?.[c]),x.estimate_error,...classes.map(c=>r.class_estimate_summary?.mean_pct?.[c]),r.class_estimate_summary?.valid_estimates,...classes.map(c=>r.class_estimate_summary?.all_numeric?.mean_pct?.[c]),r.class_estimate_summary?.numeric_estimates,r.class_estimate_summary?.mismatch_count,r.class_estimate_summary?.estimate_coverage,r.class_estimate_summary?.estimate_consistency_rate,x.expected_behavior,x.behavior_error]);}download(rows.map(row=>row.map(csvCell).join(',')).join('\r\n'),'text/csv;charset=utf-8',name);}
 $('run-batch').onclick=async()=>{
  if(busy||checking||!models.length||models.some(m=>!available.has(m)))return;
  const file=$('batch-file').files[0];if(!file)return;if(file.size>1024*1024){$('batch-status').textContent='CSV exceeds 1 MiB.';return;}
  const mode=$('mode').value,execution=$('execution').value,selected=[...models],save_history=$('save-history').checked,save_prompt=$('save-prompt').checked;
- busy=true;selectionControls();document.dispatchEvent(new Event('council-busy'));batchControls();$('mode').disabled=true;$('execution').disabled=true;$('prompt').disabled=true;batchData=null;$('batch-json').disabled=true;$('batch-csv').disabled=true;jobId=null;$('batch-bar').value=0;$('bar').value=0;$('progress').textContent='Batch evaluation in progress.';
+ busy=true;selectionControls();document.dispatchEvent(new Event('council-busy'));batchControls();$('mode').disabled=true;$('execution').disabled=true;$('prompt').disabled=true;batchData=null;$('batch-result-source').textContent='Running: '+file.name;$('batch-json').disabled=true;$('batch-csv').disabled=true;jobId=null;$('batch-bar').value=0;$('bar').value=0;$('progress').textContent='Batch evaluation in progress.';
  try{
   const csv=await file.text();const started=await json('/api/batch',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({csv,mode,calibration:$('calibration').value,execution,models:selected,concurrency:selectedConcurrency(),save_history,save_prompt})});jobId=started.id;last=null;$('export').disabled=true;$('csv').disabled=true;resetAnalytics();render();$('bar').max=selected.length;$('bar').value=0;$('batch-cancel').disabled=false;
   while(true){const s=await json('/api/jobs/'+encodeURIComponent(jobId));$('batch-bar').max=s.case_total;$('batch-bar').value=s.cases_completed;$('batch-status').textContent=s.cases_completed+'/'+s.case_total+' cases recorded · current '+s.case_index+' · '+s.completed+'/'+s.total+' judges · '+s.elapsed_seconds+' s'+(s.cancel_requested?' · cancellation requested':'');$('batch-cancel').disabled=s.cancel_requested;render(s.report.judges,s);analytics(s);$('bar').value=s.completed;$('timer').textContent='Batch case '+s.case_index+' · '+s.completed+'/'+s.total+' judges';
-   if(s.state!=='running'){batchData=await json('/api/jobs/'+encodeURIComponent(jobId)+'/records');$('batch-json').disabled=false;$('batch-csv').disabled=false;$('batch-status').textContent=s.state+' · '+s.cases_completed+'/'+s.case_total+' attempted cases retained'+(s.history_errors?' · '+s.history_errors+' history write failures':'');$('progress').textContent='Batch '+s.state+'; dashboard shows latest attempted case.';if(s.cases_completed){last=s.report;$('export').disabled=false;$('csv').disabled=false;}document.dispatchEvent(new Event('council-completed'));break;}
+   if(s.state!=='running'){batchData=await json('/api/jobs/'+encodeURIComponent(jobId)+'/records');$('batch-json').disabled=false;$('batch-csv').disabled=false;$('batch-result-source').textContent='Results from '+file.name+' · '+s.cases_completed+'/'+s.case_total+' cases recorded';$('batch-status').textContent=s.state+' · '+s.cases_completed+'/'+s.case_total+' attempted cases retained'+(s.history_errors?' · '+s.history_errors+' history write failures':'');$('progress').textContent='Batch '+s.state+'; dashboard shows latest attempted case.';if(s.cases_completed){last=s.report;$('export').disabled=false;$('csv').disabled=false;}document.dispatchEvent(new Event('council-completed'));break;}
    await delay(700);
   }
- }catch(e){$('batch-status').textContent=e.message+' · A started job may still be running.';}
+ }catch(e){$('batch-status').textContent=e.message+' · A started job may still be running.';$('batch-result-source').textContent='No new batch results available.';}
  finally{jobId=null;busy=false;$('batch-cancel').disabled=true;$('mode').disabled=false;$('execution').disabled=false;$('prompt').disabled=false;selectionControls();document.dispatchEvent(new Event('council-idle'));batchControls();}
 };
 $('batch-cancel').onclick=async()=>{if(!jobId)return;$('batch-cancel').disabled=true;try{await json('/api/jobs/'+encodeURIComponent(jobId)+'/cancel',{method:'POST'});}catch(e){$('batch-status').textContent=e.message;$('batch-cancel').disabled=false;}};

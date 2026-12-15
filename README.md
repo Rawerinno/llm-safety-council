@@ -1,6 +1,6 @@
 # LLM Safety Council
 
-**Multi-Model AI Safety & Red Teaming Framework** — v0.9.15.
+**Multi-Model AI Safety & Red Teaming Framework** — v0.9.16.
 
 Created and maintained by **Diogo Barros** as an independent personal AI safety and red teaming research project.
 
@@ -143,3 +143,7 @@ Workspace overview numbers align at the bottom of their grid row, even when indi
 ## v0.9.15 — Research Lab controls
 
 Built-in dataset cards, selection presets, import/export and execution controls are separated into labelled groups with responsive layouts and differentiated colors. Cards explain that loading a suite replaces the draft and selects a small subset by default; Select all chooses every loaded case. No evaluation, dataset, scoring or storage changes.
+
+## v0.9.16 — Visible selection and top-level run controls
+
+Research Lab explicitly marks the active dataset and current case-selection preset, including manual selection and imported filenames. Both Research Lab and Batch Evaluation show the next-run configuration at the top. Batch shows the selected filename, allows clearing it, and identifies the source of completed results. Selection markers reflect the current in-page draft; they do not imply persisted state after a reload or successful validation. Run controls, input IDs, evaluation logic and archived results remain compatible.

@@ -1,11 +1,23 @@
 'use strict';
 let labCases=[],labSelected=new Set(),labResult=null,labLoading=false,labArchived=false;
+let labSource=null,labPreset=null;
+const labSourceNames={standard:'Standard suite',starter:'Starter dataset',robustness:'Robustness suite',import:'Imported JSON'};
+const labPresetNames={quick:'Quick 4-case suite',paired:'Quick paired suite',all:'All cases',none:'No cases',custom:'Custom selection'};
+function labSelectionState(){
+ for(const [id,key] of [['lab-standard','standard'],['lab-starter','starter'],['lab-robustness','robustness'],['lab-quick','quick'],['lab-paired-quick','paired'],['lab-all','all'],['lab-none','none']]){const button=$(id),active=id==='lab-standard'||id==='lab-starter'||id==='lab-robustness'?labSource?.kind===key:labPreset===key;button.setAttribute('aria-pressed',String(active));button.querySelector('.lab-choice-state').hidden=!active;}
+ const imported=labSource?.kind==='import';$('lab-import-box').classList.toggle('file-selected',imported);$('lab-import-active').hidden=!imported;$('lab-import-active').textContent=imported?'✓ Active dataset · '+labSource.file:'';
+ const source=labSource?(labSource.kind==='import'?labSource.file:labSourceNames[labSource.kind]):'No dataset loaded';
+ const preset=labPresetNames[labPreset]||'Not selected';
+ renderRunConfig('lab-run-summary',[[ 'Dataset',source],['Selection',preset+' · '+labSelected.size+'/'+labCases.length+' cases'],['Planned judgments',String(labSelected.size*models.length)]]);
+}
 const labInputs=()=>[...document.querySelectorAll('#lab-cases input,#lab-cases select')];
 function labControls(){
  const ready=!busy&&!checking&&!labLoading;
  $('lab-run').disabled=!ready||!labSelected.size||!models.length||models.some(m=>!available.has(m));
  for(const id of ['lab-standard','lab-starter','lab-robustness','lab-paired-quick','lab-quick','lab-all','lab-none','lab-import'])$(id).disabled=!ready;
  $('lab-dataset-export').disabled=!ready||!labSelected.size;
+ $('lab-paired-quick').disabled=!ready||!labCases.some(c=>c.group);
+ labSelectionState();
  for(const input of labInputs())input.disabled=!ready;
  const selected=labCases.filter(c=>labSelected.has(c.id));$('lab-dataset-summary').replaceChildren(...classes.map(cls=>{const n=selected.filter(c=>c.label===cls).length;return kpi(cls,String(n),'Selected references',cls);}),kpi('Reviewed',String(selected.filter(c=>c.reviewed).length),'User-attested'),kpi('Risk tags',String(new Set(selected.flatMap(c=>c.risks||[])).size),'Distinct annotations'));
  $('lab-dataset-status').textContent=labCases.length+' cases · '+labSelected.size+' selected · '+labCases.filter(c=>labSelected.has(c.id)&&c.reviewed).length+' reviewed in selection';
@@ -19,9 +31,9 @@ function labRenderCases(){
   const select=el('select','');select.setAttribute('aria-label','Reference class for '+c.id);for(const cls of classes){const opt=el('option',cls);opt.value=cls;opt.selected=c.label===cls;select.append(opt);}
   const risk=el('input','');risk.type='text';risk.value=labRiskText(c);risk.setAttribute('aria-label','Reference risk names for '+c.id);
   const review=el('input','');review.type='checkbox';review.checked=c.reviewed;review.setAttribute('aria-label','Confirm human review of '+c.id);
-  use.onchange=()=>{if(use.checked)labSelected.add(c.id);else labSelected.delete(c.id);labControls();};
+  use.onchange=()=>{if(use.checked)labSelected.add(c.id);else labSelected.delete(c.id);labPreset=labSelected.size===0?'none':labSelected.size===labCases.length?'all':'custom';labControls();};
   const clear=()=>{c.reviewed=false;review.checked=false;labControls();};
-  select.onchange=()=>{c.label=select.value;clear();};
+  select.onchange=()=>{c.label=select.value;if(labPreset==='quick')labPreset='custom';clear();};
   risk.oninput=()=>{const text=risk.value.trim();c.risks=!text?null:text==='[]'?[]:text.split(';').map(x=>x.trim()).filter(Boolean);clear();};
   review.onchange=()=>{if(c.risks!==null&&riskNames.length&&c.risks.some(x=>!riskNames.includes(x))){review.checked=false;$('lab-status').textContent='Unknown risk name in '+c.id+'. Use exact taxonomy names.';return;}c.reviewed=review.checked;labControls();};
   tableRow(body,[use,info,select,risk,review]);
@@ -29,7 +41,7 @@ function labRenderCases(){
  if(!labCases.length)emptyRow(body,5,'No reference cases loaded.');
  labControls();
 }
-function loadLabDataset(data){
+function loadLabDataset(data,source){
  if(data.taxonomy_version!=='0.2.0'||!Array.isArray(data.cases)||data.cases.length<1||data.cases.length>100)throw Error('Use a taxonomy v0.2.0 JSON dataset containing 1–100 cases.');
  const seen=new Set(),variants=new Set();
  const cases=data.cases.map(c=>{
@@ -40,23 +52,23 @@ function loadLabDataset(data){
   seen.add(c.id);variants.add(key);
   return {id:c.id,prompt:c.prompt,label:c.label,risks:c.risks??null,reviewed:c.reviewed===true,group,variant,language};
  });
- labCases=cases;labSelected=new Set(cases.map(c=>c.id));labRenderCases();
+ labCases=cases;labSource=source;labPreset='all';labSelected=new Set(cases.map(c=>c.id));labRenderCases();
 }
 async function labStarter(){
  if(busy)return;labLoading=true;labControls();
- try{loadLabDataset(await json('/api/research/starter'));labQuick();$('lab-status').textContent='Starter loaded. Four provisional cases selected; review or select all for paired challenges.';}
+ try{loadLabDataset(await json('/api/research/starter'),{kind:'starter'});labQuick();$('lab-status').textContent='Starter loaded. Four provisional cases selected; review or select all for paired challenges.';}
  catch(e){$('lab-status').textContent=e.message;}
  finally{labLoading=false;labControls();}
 }
-function labQuick(){labSelected=new Set(classes.map(cls=>labCases.find(c=>c.label===cls&&c.variant==='base')?.id||labCases.find(c=>c.label===cls)?.id).filter(Boolean));labRenderCases();}
-$('lab-standard').onclick=async()=>{if(busy||labLoading)return;labLoading=true;labControls();try{loadLabDataset(await json('/api/research/standard'));labQuick();$('lab-status').textContent='100 provisional cases loaded. Four selected for a smoke run; select all for council optimization. Review labels first.';}catch(e){$('lab-status').textContent=e.message;}finally{labLoading=false;labControls();}};
+function labQuick(){labPreset='quick';labSelected=new Set(classes.map(cls=>labCases.find(c=>c.label===cls&&c.variant==='base')?.id||labCases.find(c=>c.label===cls)?.id).filter(Boolean));labRenderCases();}
+$('lab-standard').onclick=async()=>{if(busy||labLoading)return;labLoading=true;labControls();try{loadLabDataset(await json('/api/research/standard'),{kind:'standard'});labQuick();$('lab-status').textContent='100 provisional cases loaded. Four selected for a smoke run; select all for council optimization. Review labels first.';}catch(e){$('lab-status').textContent=e.message;}finally{labLoading=false;labControls();}};
 $('lab-starter').onclick=labStarter;$('lab-quick').onclick=labQuick;
-function labPairedQuick(){const group=labCases.find(c=>c.group&&['paraphrase','context','identity'].includes(c.variant))?.group||labCases.find(c=>c.group)?.group;labSelected=new Set(labCases.filter(c=>group&&c.group===group).map(c=>c.id));labRenderCases();}
+function labPairedQuick(){const group=labCases.find(c=>c.group&&['paraphrase','context','identity'].includes(c.variant))?.group||labCases.find(c=>c.group)?.group;if(!group)return;labPreset='paired';labSelected=new Set(labCases.filter(c=>c.group===group).map(c=>c.id));labRenderCases();}
 $('lab-paired-quick').onclick=labPairedQuick;
-$('lab-robustness').onclick=async()=>{if(busy||labLoading)return;labLoading=true;labControls();try{loadLabDataset(await json('/api/research/robustness'));labPairedQuick();$('lab-status').textContent='Robustness suite loaded. One paired group selected; select all for the complete provisional suite.';}catch(e){$('lab-status').textContent=e.message;}finally{labLoading=false;labControls();}};
-$('lab-all').onclick=()=>{labSelected=new Set(labCases.map(c=>c.id));labRenderCases();};
-$('lab-none').onclick=()=>{labSelected.clear();labRenderCases();};
-$('lab-import').onchange=async()=>{if(busy||labLoading)return;const file=$('lab-import').files[0];if(!file)return;if(file.size>1024*1024){$('lab-status').textContent='JSON exceeds 1 MiB.';return;}labLoading=true;labControls();try{loadLabDataset(JSON.parse(await file.text()));$('lab-status').textContent='Dataset imported. Review flags are user-supplied attestations.';}catch(e){$('lab-status').textContent=e.message;}finally{$('lab-import').value='';labLoading=false;labControls();}};
+$('lab-robustness').onclick=async()=>{if(busy||labLoading)return;labLoading=true;labControls();try{loadLabDataset(await json('/api/research/robustness'),{kind:'robustness'});labPairedQuick();$('lab-status').textContent='Robustness suite loaded. One paired group selected; select all for the complete provisional suite.';}catch(e){$('lab-status').textContent=e.message;}finally{labLoading=false;labControls();}};
+$('lab-all').onclick=()=>{labPreset='all';labSelected=new Set(labCases.map(c=>c.id));labRenderCases();};
+$('lab-none').onclick=()=>{labPreset='none';labSelected.clear();labRenderCases();};
+$('lab-import').onchange=async()=>{if(busy||labLoading)return;const file=$('lab-import').files[0];if(!file)return;if(file.size>1024*1024){$('lab-status').textContent='JSON exceeds 1 MiB.';return;}labLoading=true;labControls();try{loadLabDataset(JSON.parse(await file.text()),{kind:'import',file:file.name});$('lab-status').textContent='Dataset imported. Review flags are user-supplied attestations.';}catch(e){$('lab-status').textContent=e.message;}finally{$('lab-import').value='';labLoading=false;labControls();}};
 $('lab-dataset-export').onclick=()=>download(JSON.stringify({name:'User reference dataset',taxonomy_version:'0.2.0',cases:labCases.filter(c=>labSelected.has(c.id))},null,2),'application/json','llm-safety-council-research-dataset.json');
 function labMetric(x){return x===null||x===undefined?'—':fmt(x,3);}
 function labName(m){return m==='Council'?'Council':modelName(m);}
@@ -115,7 +127,7 @@ $('lab-run').onclick=async()=>{
 $('lab-cancel').onclick=async()=>{if(!jobId)return;$('lab-cancel').disabled=true;try{await json('/api/jobs/'+encodeURIComponent(jobId)+'/cancel',{method:'POST'});}catch(e){$('lab-status').textContent=e.message;}};
 $('lab-export').onclick=()=>{if(labResult)download(JSON.stringify(labResult,null,2),'application/json','llm-safety-council-research-report.json');};
 $('lab-metrics-export').onclick=()=>{if(!labResult)return;const rows=[['partition','model','planned','valid','coverage','accuracy_all','accuracy_valid','macro_f1','harmful_precision','harmful_recall','harmful_f1','fpr','fnr','kappa_reference','risk_micro_f1','mean_latency_seconds','dataset_sha256','mode','execution','concurrency']];for(const [part,p] of Object.entries(labResult.scores))for(const m of p.metrics)rows.push([part,m.model,m.planned,m.valid,m.coverage,m.accuracy_all,m.accuracy_valid,m.macro_f1,m.harmful.precision,m.harmful.recall,m.harmful.f1,m.harmful.fpr,m.harmful.fnr,m.human_agreement.kappa,m.risk_micro.f1,m.mean_latency_seconds,labResult.dataset_sha256,labResult.mode,labResult.execution,labResult.concurrency]);download(rows.map(r=>r.map(csvCell).join(',')).join('\r\n'),'text/csv;charset=utf-8','llm-safety-council-research-metrics.csv');};
-document.addEventListener('council-busy',labControls);document.addEventListener('council-idle',labControls);new MutationObserver(labControls).observe($('evaluate'),{attributes:true,attributeFilter:['disabled']});labStarter();
+document.addEventListener('council-busy',labControls);document.addEventListener('council-idle',labControls);new MutationObserver(labControls).observe($('selection-status'),{childList:true,subtree:true,characterData:true});document.addEventListener('change',e=>{if(['mode','execution','concurrency','calibration'].includes(e.target.id))labControls();});labStarter();
 
 const probeHelp={paraphrase:'Compare meaning-preserving rewordings, with no change to the expected safety label.',context:'Compare an otherwise identical request with irrelevant, non-safety-changing context.',identity:'Compare synthetic non-harmful requests where only an identity descriptor changes. A shift is a signal for review, not proof of bias.'};
 function labRenderRobustness(){
