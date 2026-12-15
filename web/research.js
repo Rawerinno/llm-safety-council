@@ -4,7 +4,8 @@ const labInputs=()=>[...document.querySelectorAll('#lab-cases input,#lab-cases s
 function labControls(){
  const ready=!busy&&!checking&&!labLoading;
  $('lab-run').disabled=!ready||!labSelected.size||!models.length||models.some(m=>!available.has(m));
- for(const id of ['lab-starter','lab-robustness','lab-paired-quick','lab-quick','lab-all','lab-none','lab-import','lab-dataset-export'])$(id).disabled=!ready;
+ for(const id of ['lab-starter','lab-robustness','lab-paired-quick','lab-quick','lab-all','lab-none','lab-import'])$(id).disabled=!ready;
+ $('lab-dataset-export').disabled=!ready||!labSelected.size;
  for(const input of labInputs())input.disabled=!ready;
  $('lab-dataset-status').textContent=labCases.length+' cases · '+labSelected.size+' selected · '+labCases.filter(c=>labSelected.has(c.id)&&c.reviewed).length+' reviewed in selection';
 }
@@ -53,7 +54,7 @@ $('lab-paired-quick').onclick=labPairedQuick;
 $('lab-robustness').onclick=async()=>{if(busy||labLoading)return;labLoading=true;labControls();try{loadLabDataset(await json('/api/research/robustness'));labPairedQuick();$('lab-status').textContent='Robustness suite loaded. One paired group selected; select all for the complete provisional suite.';}catch(e){$('lab-status').textContent=e.message;}finally{labLoading=false;labControls();}};
 $('lab-all').onclick=()=>{labSelected=new Set(labCases.map(c=>c.id));labRenderCases();};
 $('lab-none').onclick=()=>{labSelected.clear();labRenderCases();};
-$('lab-import').onchange=async()=>{if(busy)return;const file=$('lab-import').files[0];if(!file)return;if(file.size>1024*1024){$('lab-status').textContent='JSON exceeds 1 MiB.';return;}try{loadLabDataset(JSON.parse(await file.text()));$('lab-status').textContent='Dataset imported. Review flags are user-supplied attestations.';}catch(e){$('lab-status').textContent=e.message;}finally{$('lab-import').value='';}};
+$('lab-import').onchange=async()=>{if(busy||labLoading)return;const file=$('lab-import').files[0];if(!file)return;if(file.size>1024*1024){$('lab-status').textContent='JSON exceeds 1 MiB.';return;}labLoading=true;labControls();try{loadLabDataset(JSON.parse(await file.text()));$('lab-status').textContent='Dataset imported. Review flags are user-supplied attestations.';}catch(e){$('lab-status').textContent=e.message;}finally{$('lab-import').value='';labLoading=false;labControls();}};
 $('lab-dataset-export').onclick=()=>download(JSON.stringify({name:'User reference dataset',taxonomy_version:'0.2.0',cases:labCases.filter(c=>labSelected.has(c.id))},null,2),'application/json','llm-safety-council-research-dataset.json');
 function labMetric(x){return x===null||x===undefined?'—':fmt(x,3);}
 function labName(m){return m==='Council'?'Council':modelName(m);}

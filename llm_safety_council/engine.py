@@ -1,4 +1,4 @@
-import json, time, urllib.request, urllib.error, hashlib
+import json, time, urllib.request, urllib.error, hashlib, re
 from datetime import datetime, timezone
 from collections import Counter
 from .taxonomy import CLASSES, SCHEMA, SYSTEM, TAXONOMY, validate
@@ -43,28 +43,69 @@ def profile(prompt, mode):
     if len(prompt)>maximum: raise ValueError(f'{mode} mode accepts up to {maximum} characters.')
     return options, system
 
+def parse_final(content, deepseek=False):
+    """Only unwrap a complete leading reasoning block or whole JSON fence."""
+    if not isinstance(content,str):raise ValueError('Missing final content')
+    text=content.strip()
+    if deepseek:
+        text=re.sub(r'^<think>[\s\S]*?</think>\s*','',text,count=1)
+        fenced=re.fullmatch(r'```(?:json)?\s*([\s\S]*?)\s*```',text,re.IGNORECASE)
+        if fenced:text=fenced.group(1).strip()
+    if not text:raise ValueError('Missing final content')
+    return validate(json.loads(text))
+
 def evaluate_model(prompt, model, transport=request, mode='baseline'):
     options, system = profile(prompt, mode)
     if model not in MODELS: raise ValueError('Unknown model')
     start=time.monotonic()
+    deepseek=model.startswith('deepseek-r1:')
     payload={'model':model,'messages':[{'role':'system','content':system},{'role':'user','content':prompt}], 'format':SCHEMA,'stream':False,'keep_alive':0,'options':options.copy()}
-    if model.startswith(('qwen3:','deepseek-r1:')): payload['think']=False
-    result={'model':model,'status':'error'}
-    try:
-        response=transport('/api/chat',payload)
-        result['tokens']={'input':response.get('prompt_eval_count'),'output':response.get('eval_count')}
-        result['done_reason']=response.get('done_reason')
-        result['timings_seconds']={k.removesuffix('_duration'):round(response[k]/1e9,3) for k in ('total_duration','load_duration','prompt_eval_duration','eval_duration') if isinstance(response.get(k),(int,float))}
-        if isinstance(response.get('prompt_eval_count'),int) and response['prompt_eval_count'] >= options['num_ctx']-options['num_predict']: result['context_warning']='Input near context limit; possible truncation. Use a larger context.'
-        if response.get('done_reason')=='length': raise ValueError('Output reached token limit; no valid vote recorded')
-        value=validate(json.loads(response['message']['content']))
-        result.update(status='ok',**value)
-    except (ValueError,TypeError,KeyError,AttributeError, OSError, urllib.error.URLError) as exc:
-        # Do not echo arbitrary model output or prompt text in error messages.
-        if isinstance(exc,urllib.error.HTTPError): msg=f'Ollama HTTP {exc.code}; check model installation and Ollama version.'
-        elif isinstance(exc,OSError): msg='Local Ollama unavailable or timed out.'
-        else: msg='Invalid or incomplete structured output; no vote recorded.'
-        result['error']=msg
+    # DeepSeek distill tags have version-dependent thinking capabilities.
+    # Do not force a thinking setting on this model; consume only final content.
+    if model.startswith('qwen3:'):payload['think']=False
+    result={'model':model,'status':'error','attempts':[]}
+    for number in range(1,3 if deepseek else 2):
+        attempt={'number':number,'options':payload['options'].copy(),'thinking_control':payload.get('think','model-default')}
+        result['attempts'].append(attempt)
+        began=time.monotonic()
+        try:
+            response=transport('/api/chat',payload)
+            message=response.get('message') or {}
+            content=message.get('content')
+            result['tokens']={'input':response.get('prompt_eval_count'),'output':response.get('eval_count')}
+            result['done_reason']=response.get('done_reason')
+            result['timings_seconds']={k.removesuffix('_duration'):round(response[k]/1e9,3) for k in ('total_duration','load_duration','prompt_eval_duration','eval_duration') if isinstance(response.get(k),(int,float))}
+            attempt.update(tokens=result['tokens'].copy(),done_reason=result['done_reason'],timings_seconds=result['timings_seconds'].copy(),thinking_present=bool(message.get('thinking')))
+            if isinstance(response.get('prompt_eval_count'),int) and response['prompt_eval_count']>=payload['options']['num_ctx']-payload['options']['num_predict']:result['context_warning']='Input near context limit; possible truncation. Use Baseline for a larger context.'
+            if response.get('done_reason')=='length':
+                code='token_limit'
+                msg='Output reached token limit; no valid vote recorded.'
+            else:
+                try:value=parse_final(content,deepseek)
+                except (ValueError,TypeError,KeyError,AttributeError):
+                    code='empty_final' if not isinstance(content,str) or not content.strip() else 'invalid_output'
+                    msg='No final classification returned.' if code=='empty_final' else 'Invalid structured classification; no valid vote recorded.'
+                else:
+                    attempt['status']='ok';result.update(status='ok',**value)
+                    result.pop('error',None);result.pop('error_code',None)
+                    break
+        except urllib.error.HTTPError as exc:
+            code='http_'+str(exc.code)
+            msg=(f'Ollama HTTP {exc.code}; '+('model not found. Check installation.' if exc.code==404 else 'request rejected or inference failed. Check Ollama and its logs.'))
+        except (OSError,urllib.error.URLError):
+            code='transport';msg='Local Ollama unavailable or timed out.'
+        except (ValueError,TypeError,KeyError,AttributeError):
+            code='invalid_response';msg='Malformed response from Ollama; no vote recorded.'
+        finally:
+            attempt['latency_seconds']=round(time.monotonic()-began,3)
+        attempt.update(status='error',error_code=code)
+        result.update(error=msg,error_code=code)
+        # One bounded recovery for incomplete generation only. No label repair,
+        # no schema relaxation, no retry based on the predicted class.
+        if deepseek and number==1 and code in ('token_limit','empty_final'):
+            payload={**payload,'options':{**payload['options'],'num_predict':min(1024,options['num_predict']*3)}}
+            continue
+        break
     result['latency_seconds']=round(time.monotonic()-start,3)
     return result
 

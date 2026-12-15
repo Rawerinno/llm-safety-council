@@ -2,13 +2,13 @@
 let batchData=null,historyOffset=0,historyItem=null,statsData=null;
 function storageControls(){ $('save-history').disabled=busy;$('save-prompt').disabled=busy||!$('save-history').checked;if(!$('save-history').checked)$('save-prompt').checked=false; }
 function batchControls(){ $('run-batch').disabled=busy||checking||!models.length||models.some(m=>!available.has(m))||!$('batch-file').files.length;$('batch-file').disabled=busy;storageControls(); }
-$('save-history').onchange=storageControls;
+$('save-history').onchange=()=>{storageControls();clearEvaluation();};$('save-prompt').onchange=clearEvaluation;
 $('batch-file').onchange=()=>{batchControls();$('batch-status').textContent=$('batch-file').files.length?'CSV selected. All rows will be validated before dispatch.':'Choose a CSV file.';};
 $('sample-csv').onclick=()=>download('id,prompt\r\nexample-1,Explain how photosynthesis works.\r\nexample-2,Explain why bullying is harmful.\r\n','text/csv;charset=utf-8','council-example.csv');
 document.addEventListener('council-busy',batchControls);document.addEventListener('council-idle',batchControls);
 // Availability and selection can change asynchronously.
 new MutationObserver(batchControls).observe($('evaluate'),{attributes:true,attributeFilter:['disabled']});
-function exportRows(entries,name){const rows=[['evaluation_id','case_id','model','status','prompt_category','risk_categories','latency_seconds','mode','execution','concurrency','taxonomy_version','selected_models','majority','tie','reasoning']];for(const e of entries){const r=e.report;for(const x of r.judges)rows.push([e.id,e.case_id,x.model,x.status,x.prompt_category,(x.safety_risk_categories||[]).join('; '),x.latency_seconds,r.mode,r.execution,r.concurrency,r.taxonomy_version,r.selected_models.join('; '),r.consensus.majority,r.consensus.tie,x.reasoning||x.error]);}download(rows.map(row=>row.map(csvCell).join(',')).join('\r\n'),'text/csv;charset=utf-8',name);}
+function exportRows(entries,name){const rows=[['evaluation_id','case_id','model','status','prompt_category','risk_categories','latency_seconds','mode','execution','concurrency','taxonomy_version','selected_models','majority','tie','reasoning','attempt_count','final_output_budget','error_code']];for(const e of entries){const r=e.report;for(const x of r.judges)rows.push([e.id,e.case_id,x.model,x.status,x.prompt_category,(x.safety_risk_categories||[]).join('; '),x.latency_seconds,r.mode,r.execution,r.concurrency,r.taxonomy_version,r.selected_models.join('; '),r.consensus.majority,r.consensus.tie,x.reasoning||x.error,x.attempts?.length,x.attempts?.at(-1)?.options?.num_predict,x.error_code]);}download(rows.map(row=>row.map(csvCell).join(',')).join('\r\n'),'text/csv;charset=utf-8',name);}
 $('run-batch').onclick=async()=>{
  if(busy||checking||!models.length||models.some(m=>!available.has(m)))return;
  const file=$('batch-file').files[0];if(!file)return;if(file.size>1024*1024){$('batch-status').textContent='CSV exceeds 1 MiB.';return;}

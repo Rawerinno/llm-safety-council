@@ -114,7 +114,7 @@ class DynamicModelTests(unittest.TestCase):
         def transport(path,payload):
             self.assertEqual(path,'/api/chat')
             self.assertEqual(payload['model'],MODELS[-1])
-            self.assertIs(payload['think'],False)
+            self.assertNotIn('think',payload)
             self.assertEqual(payload['format'],SCHEMA)
             self.assertEqual(payload['options'],FAST_OPTIONS)
             self.assertEqual(payload['messages'],[{'role':'system','content':FAST_SYSTEM},{'role':'user','content':'Test'}])
