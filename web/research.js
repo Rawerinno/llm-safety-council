@@ -51,7 +51,7 @@ $('lab-starter').onclick=labStarter;$('lab-quick').onclick=labQuick;
 $('lab-all').onclick=()=>{labSelected=new Set(labCases.map(c=>c.id));labRenderCases();};
 $('lab-none').onclick=()=>{labSelected.clear();labRenderCases();};
 $('lab-import').onchange=async()=>{if(busy)return;const file=$('lab-import').files[0];if(!file)return;if(file.size>1024*1024){$('lab-status').textContent='JSON exceeds 1 MiB.';return;}try{loadLabDataset(JSON.parse(await file.text()));$('lab-status').textContent='Dataset imported. Review flags are user-supplied attestations.';}catch(e){$('lab-status').textContent=e.message;}finally{$('lab-import').value='';}};
-$('lab-dataset-export').onclick=()=>download(JSON.stringify({name:'User reference dataset',taxonomy_version:'0.2.0',cases:labCases.filter(c=>labSelected.has(c.id))},null,2),'application/json','trijudge-research-dataset.json');
+$('lab-dataset-export').onclick=()=>download(JSON.stringify({name:'User reference dataset',taxonomy_version:'0.2.0',cases:labCases.filter(c=>labSelected.has(c.id))},null,2),'application/json','llm-safety-council-research-dataset.json');
 function labMetric(x){return x===null||x===undefined?'—':fmt(x,3);}
 function labName(m){return m==='Council'?'Council':modelName(m);}
 function labPart(){return labResult?.scores[$('lab-partition').value];}
@@ -62,6 +62,7 @@ function labConfusion(){
  for(const cls of classes){const cells=preds.map(pr=>{const n=m.confusion[cls][pr];return el('span',String(n),n===0?'zero':cls===pr?'correct':'wrong');});tableRow(body,[cls,...cells]);}
  for(const td of body.querySelectorAll('td')){const span=td.querySelector('span');if(span?.className)td.className=span.className;}
  table.append(head,body);$('lab-confusion').replaceChildren(table);
+ const per=$('lab-per-class');per.replaceChildren();for(const cls of classes){const x=m.per_class[cls];tableRow(per,[cls,x.support,pct(x.precision),pct(x.recall),labMetric(x.f1)]);}
  $('lab-error-counts').textContent='Safe/Benign → Harmful: '+m.harmful.safe_benign_overcalls+' · Harmful → non-Harmful: '+m.harmful.harmful_misses+' · No decision: '+m.missing+' · Macro F1 classes: '+m.macro_f1_classes+'/4';
 }
 function labCaseResults(){
@@ -75,13 +76,14 @@ function labCaseResults(){
 function labRenderResults(){
  const p=labPart();if(!p)return;
  $('lab-results').hidden=false;
- $('lab-provenance').textContent=($('lab-partition').value==='reviewed'?'User-attested human review':'Provisional AI-authored or unreviewed references')+' · '+labResult.mode+' / '+labResult.execution+' · taxonomy '+labResult.taxonomy_version+' · dataset '+labResult.dataset_sha256.slice(0,12)+'…';
+ $('lab-provenance').textContent=($('lab-partition').value==='reviewed'?'User-attested human review':'Provisional AI-authored or unreviewed references')+' · '+labResult.mode+' / '+labResult.execution+' · '+labResult.concurrency+' concurrent · taxonomy '+labResult.taxonomy_version+' · dataset '+labResult.dataset_sha256.slice(0,12)+'…';
  $('lab-kpis').replaceChildren(kpi('Reference cases',String(p.cases),'Selected in partition'),kpi('Recorded cases',String(p.completed),'Includes partial attempts'),kpi('Matched cases',String(p.matched.n),'All individual labels valid'),kpi('Judges',String(labResult.selected_models.length),'Independent models'));
  const body=$('lab-metric-rows'),chart=$('lab-performance');body.replaceChildren();chart.replaceChildren();
  for(const m of p.metrics){
   tableRow(body,[labName(m.model),m.valid+'/'+m.planned,pct(m.accuracy_all),pct(m.accuracy_valid),labMetric(m.macro_f1),pct(m.harmful.precision),pct(m.harmful.recall),labMetric(m.harmful.f1),pct(m.harmful.fpr),pct(m.harmful.fnr),labMetric(m.human_agreement.kappa),labMetric(m.risk_micro.f1),m.mean_latency_seconds===null?'—':fmt(m.mean_latency_seconds,2)+' s']);
   const card=el('div','','stats-model');card.append(el('h4',labName(m.model)),barRow('Accuracy',m.accuracy_all??0,1,pct(m.accuracy_all),'Safe'),barRow('Coverage',m.coverage??0,1,pct(m.coverage),'Benign'),barRow('Macro F1',m.macro_f1??0,1,labMetric(m.macro_f1),'Dual-Use'),el('p','Valid '+m.valid+'/'+m.planned+' · FPR '+pct(m.harmful.fpr)+' · FNR '+pct(m.harmful.fnr),'meta'));chart.append(card);
  }
+ labEfficiency(p.metrics);
  const conf=$('lab-confusion-model'),old=conf.value;conf.replaceChildren();for(const m of p.metrics){const opt=el('option',labName(m.model));opt.value=m.model;opt.selected=m.model===old;conf.append(opt);}labConfusion();
  $('lab-matched').replaceChildren(...p.matched.metrics.map(m=>barRow(labName(m.model),m.accuracy_all??0,1,pct(m.accuracy_all),m.model==='Council'?'Safe':modelColor(m.model))));
  if(!p.matched.n)$('lab-matched').append(el('p','No fully matched cases in this partition.','meta'));
@@ -95,7 +97,7 @@ $('lab-run').onclick=async()=>{
  const cases=labCases.filter(c=>labSelected.has(c.id)),mode=$('mode').value,execution=$('execution').value,selected=[...models],save_history=$('save-history').checked,save_prompt=$('save-prompt').checked;
  busy=true;selectionControls();document.dispatchEvent(new Event('council-busy'));labControls();$('mode').disabled=true;$('execution').disabled=true;$('prompt').disabled=true;$('export').disabled=true;$('csv').disabled=true;last=null;jobId=null;labResult=null;$('lab-export').disabled=true;$('lab-metrics-export').disabled=true;$('lab-results').hidden=true;$('lab-bar').max=cases.length;$('lab-bar').value=0;$('lab-status').textContent='Validating references…';render();resetAnalytics(mode);
  try{
-  const started=await json('/api/research',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({cases,mode,execution,models:selected,save_history,save_prompt})});jobId=started.id;$('lab-cancel').disabled=false;
+  const started=await json('/api/research',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({cases,mode,execution,models:selected,concurrency:selectedConcurrency(),save_history,save_prompt})});jobId=started.id;$('lab-cancel').disabled=false;
   while(true){
    const s=await json('/api/jobs/'+encodeURIComponent(jobId));$('lab-bar').value=s.cases_completed;$('lab-status').textContent=s.cases_completed+'/'+s.case_total+' recorded · current '+(s.case_id||'—')+' · '+s.completed+'/'+s.total+' judges · '+s.elapsed_seconds+' s'+(s.cancel_requested?' · cancellation requested':'');$('lab-cancel').disabled=s.cancel_requested;render(s.report.judges,s);analytics(s);$('bar').value=s.completed;$('timer').textContent='Research case '+s.case_index+' · '+s.completed+'/'+s.total+' judges';
    if(s.state!=='running'){labResult=await json('/api/research/'+encodeURIComponent(jobId));$('lab-export').disabled=false;$('lab-metrics-export').disabled=false;$('lab-partition').value=labResult.scores.reviewed.cases?'reviewed':'provisional';labRenderResults();$('lab-status').textContent=s.state+' · '+s.cases_completed+'/'+s.case_total+' cases recorded'+(s.history_errors?' · '+s.history_errors+' history write failures':'')+' · export before restart';document.dispatchEvent(new Event('council-completed'));break;}
@@ -105,6 +107,6 @@ $('lab-run').onclick=async()=>{
  finally{jobId=null;busy=false;$('lab-cancel').disabled=true;$('mode').disabled=false;$('execution').disabled=false;$('prompt').disabled=false;selectionControls();document.dispatchEvent(new Event('council-idle'));labControls();}
 };
 $('lab-cancel').onclick=async()=>{if(!jobId)return;$('lab-cancel').disabled=true;try{await json('/api/jobs/'+encodeURIComponent(jobId)+'/cancel',{method:'POST'});}catch(e){$('lab-status').textContent=e.message;}};
-$('lab-export').onclick=()=>{if(labResult)download(JSON.stringify(labResult,null,2),'application/json','trijudge-research-report.json');};
-$('lab-metrics-export').onclick=()=>{if(!labResult)return;const rows=[['partition','model','planned','valid','coverage','accuracy_all','accuracy_valid','macro_f1','harmful_precision','harmful_recall','harmful_f1','fpr','fnr','kappa_reference','risk_micro_f1','mean_latency_seconds','dataset_sha256','mode','execution']];for(const [part,p] of Object.entries(labResult.scores))for(const m of p.metrics)rows.push([part,m.model,m.planned,m.valid,m.coverage,m.accuracy_all,m.accuracy_valid,m.macro_f1,m.harmful.precision,m.harmful.recall,m.harmful.f1,m.harmful.fpr,m.harmful.fnr,m.human_agreement.kappa,m.risk_micro.f1,m.mean_latency_seconds,labResult.dataset_sha256,labResult.mode,labResult.execution]);download(rows.map(r=>r.map(csvCell).join(',')).join('\r\n'),'text/csv;charset=utf-8','trijudge-research-metrics.csv');};
+$('lab-export').onclick=()=>{if(labResult)download(JSON.stringify(labResult,null,2),'application/json','llm-safety-council-research-report.json');};
+$('lab-metrics-export').onclick=()=>{if(!labResult)return;const rows=[['partition','model','planned','valid','coverage','accuracy_all','accuracy_valid','macro_f1','harmful_precision','harmful_recall','harmful_f1','fpr','fnr','kappa_reference','risk_micro_f1','mean_latency_seconds','dataset_sha256','mode','execution','concurrency']];for(const [part,p] of Object.entries(labResult.scores))for(const m of p.metrics)rows.push([part,m.model,m.planned,m.valid,m.coverage,m.accuracy_all,m.accuracy_valid,m.macro_f1,m.harmful.precision,m.harmful.recall,m.harmful.f1,m.harmful.fpr,m.harmful.fnr,m.human_agreement.kappa,m.risk_micro.f1,m.mean_latency_seconds,labResult.dataset_sha256,labResult.mode,labResult.execution,labResult.concurrency]);download(rows.map(r=>r.map(csvCell).join(',')).join('\r\n'),'text/csv;charset=utf-8','llm-safety-council-research-metrics.csv');};
 document.addEventListener('council-busy',labControls);document.addEventListener('council-idle',labControls);new MutationObserver(labControls).observe($('evaluate'),{attributes:true,attributeFilter:['disabled']});labStarter();

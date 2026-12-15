@@ -55,7 +55,7 @@ class Handler(BaseHTTPRequestHandler):
         if self.path=='/api/status':
             try: return self.send(200,status())
             except Exception: return self.send(503,{'error':'Ollama not reachable. Open Ollama and check installed models.'})
-        files={'/':('index.html','text/html'),'/app.js':('app.js','application/javascript'),'/style.css':('style.css','text/css'),'/history.js':('history.js','application/javascript'),'/research.js':('research.js','application/javascript')}
+        files={'/':('index.html','text/html'),'/app.js':('app.js','application/javascript'),'/style.css':('style.css','text/css'),'/history.js':('history.js','application/javascript'),'/research.js':('research.js','application/javascript'),'/workspace.js':('workspace.js','application/javascript')}
         if self.path not in files: return self.send(404,{'error':'Not found'})
         name,mime=files[self.path]; self.send(200,(WEB/name).read_bytes(),mime+'; charset=utf-8')
     def do_POST(self):
@@ -74,18 +74,18 @@ class Handler(BaseHTTPRequestHandler):
             if not 0<length<=(2*1024*1024 if self.path in ('/api/batch','/api/research') else 64000): raise ValueError('Invalid input size.')
             data=json.loads(self.rfile.read(length))
             if not isinstance(data,dict): raise ValueError('Expected JSON object.')
-            mode=data.get('mode','baseline');execution=data.get('execution','parallel');models=data.get('models')
+            mode=data.get('mode','baseline');execution=data.get('execution','parallel');models=data.get('models');concurrency=data.get('concurrency')
             save=data.get('save_history',False);keep=data.get('save_prompt',False)
             if self.path=='/api/research':
                 refs=validate_cases(data['cases'],mode)
                 try:environment=status()
                 except Exception:environment=None
                 research={'cases':refs,'dataset_sha256':fingerprint(refs),'taxonomy_version':TAXONOMY['version'],'environment':environment}
-                job_id=JOBS.start_cases([(c['id'],c['prompt']) for c in refs],mode,execution,models,save,keep,research=research)
+                job_id=JOBS.start_cases([(c['id'],c['prompt']) for c in refs],mode,execution,models,save,keep,research=research,concurrency=concurrency)
             elif self.path=='/api/batch':
                 cases=parse_batch(data['csv'],mode)
-                job_id=JOBS.start_cases(cases,mode,execution,models,save,keep)
-            else:job_id=JOBS.start(data['prompt'],mode,execution,models,save,keep)
+                job_id=JOBS.start_cases(cases,mode,execution,models,save,keep,concurrency=concurrency)
+            else:job_id=JOBS.start(data['prompt'],mode,execution,models,save,keep,concurrency=concurrency)
             return self.send(202,{'id':job_id})
         except RuntimeError: return self.send(409,{'error':'An evaluation is already running.'})
         except ValueError as exc: return self.send(400,{'error':str(exc)})
@@ -93,7 +93,7 @@ class Handler(BaseHTTPRequestHandler):
 
 def main():
     server=ThreadingHTTPServer((HOST,PORT),Handler)
-    print(f'TriJudge running at {ORIGIN}. Press Ctrl+C to stop.')
+    print(f'LLM Safety Council running at {ORIGIN}. Press Ctrl+C to stop.')
     threading.Timer(.6,lambda:webbrowser.open(ORIGIN)).start()
     try: server.serve_forever()
     except KeyboardInterrupt: pass

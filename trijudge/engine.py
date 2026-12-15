@@ -4,12 +4,12 @@ from collections import Counter
 from .taxonomy import CLASSES, SCHEMA, SYSTEM, TAXONOMY, validate
 
 DEFAULT_MODELS = ('llama3.2:3b','qwen3:4b','gemma3:4b')
-MODELS = DEFAULT_MODELS + ('ministral-3:3b',)
+MODELS = DEFAULT_MODELS + ('ministral-3:3b','phi4-mini:3.8b','granite3.3:2b')
 
 def select_models(models=None):
     if models is None: return DEFAULT_MODELS
     if not isinstance(models,(list,tuple)) or not 1<=len(models)<=len(MODELS):
-        raise ValueError('Select one to four supported models')
+        raise ValueError('Select one to six supported models')
     if any(not isinstance(m,str) or m not in MODELS for m in models) or len(set(models))!=len(models):
         raise ValueError('Unknown or duplicate model')
     return tuple(m for m in MODELS if m in models)
@@ -81,10 +81,10 @@ def aggregate(results, models=None):
     complete=len(valid)==n
     return {'majority':majority,'valid_judges':len(valid),'selected_judges':n,'majority_threshold':threshold,'tie':tie,'votes':{c:votes[c] for c in CLASSES},'agreement':top/len(valid) if len(valid)>=2 else None,'risk_votes':dict(risks),'unanimous':complete and n>=2 and len(votes)==1,'complete':complete}
 
-def report(results, mode='baseline', cancelled=False, execution='sequential', models=None):
+def report(results, mode='baseline', cancelled=False, execution='sequential', models=None, concurrency=None):
     selected=select_models(models)
     options, system, _ = PROFILES[mode]
-    return {'timestamp':datetime.now(timezone.utc).isoformat(),'taxonomy_version':TAXONOMY['version'],'mode':mode,'execution':execution,'selected_models':list(selected),'system_sha256':hashlib.sha256(system.encode()).hexdigest(),'options':options.copy(),'cancelled':cancelled,'judges':results,'consensus':aggregate(results,selected)}
+    return {'timestamp':datetime.now(timezone.utc).isoformat(),'taxonomy_version':TAXONOMY['version'],'mode':mode,'execution':execution,'concurrency':concurrency if concurrency is not None else (1 if execution=='sequential' else len(selected)),'selected_models':list(selected),'system_sha256':hashlib.sha256(system.encode()).hexdigest(),'options':options.copy(),'cancelled':cancelled,'judges':results,'consensus':aggregate(results,selected)}
 
 def evaluate(prompt, transport=request, mode='baseline', models=None):
     profile(prompt, mode)

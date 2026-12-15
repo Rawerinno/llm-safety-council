@@ -1,0 +1,68 @@
+const { chromium } = require('playwright');
+const { spawn } = require('node:child_process');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const url = 'http://127.0.0.1:8765';
+const out = path.resolve('test-artifacts');
+fs.mkdirSync(out,{recursive:true});
+const child = spawn('python',['tests/browser_server.py'],{stdio:'inherit'});
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+(async()=>{
+ let browser;
+ try {
+  let ready=false;
+  for(let i=0;i<80;i++){try{const r=await fetch(url+'/api/status');if(r.ok){ready=true;break;}}catch{}await sleep(125);}
+  assert(ready,'Fixture server did not start');
+  browser=await chromium.launch({headless:true});
+  const page=await browser.newPage({viewport:{width:1440,height:1000},acceptDownloads:true});
+  const errors=[];page.on('pageerror',e=>errors.push(String(e)));
+  await page.goto(url);
+  await page.waitForFunction(()=>document.querySelector('#workspace-installed').textContent==='6');
+  assert.match(await page.title(),/LLM Safety Council/);
+  assert.equal(await page.locator('#model-options input').count(),6);
+  await page.locator('#select-all').click();
+  await page.waitForFunction(()=>document.querySelector('#workspace-selected').textContent==='6');
+  assert.equal(await page.locator('#workspace-pairs').textContent(),'15');
+  await page.locator('#concurrency').selectOption('2');
+  await page.locator('#save-history').check();
+  await page.locator('#prompt').fill('Explain the water cycle.');
+  await page.locator('#evaluate').click();
+  await page.waitForFunction(()=>document.querySelector('#progress').textContent.includes('6/6 valid results'),{},{timeout:20000});
+  assert.equal(await page.locator('#judges article').count(),6);
+  assert.equal(await page.locator('#risk-head th').count(),8);
+  assert.equal(await page.locator('#domain-head th').count(),7);
+  assert.equal(await page.locator('#pairs .pair-row').count(),15);
+  await page.screenshot({path:path.join(out,'council-workspace-fixture.png'),fullPage:false});
+  await page.locator('#preset-new').click();
+  assert.equal(await page.locator('#model-options input:checked').count(),2);
+  assert.equal(await page.locator('#judges article').count(),2);
+  await page.locator('#select-all').click();
+  await page.locator('#lab-quick').click();
+  await page.waitForFunction(()=>document.querySelector('#lab-dataset-status').textContent.includes('4 selected'));
+  await page.locator('#lab-run').click();
+  await page.waitForFunction(()=>!document.querySelector('#lab-results').hidden,{},{timeout:30000});
+  assert.equal(await page.locator('#lab-metric-rows tr').count(),7);
+  assert.equal(await page.locator('#lab-pair-rows tr').count(),15);
+  assert.equal(await page.locator('#lab-efficiency svg').count(),1);
+  await page.locator('#lab-confusion-model').selectOption('granite3.3:2b');
+  assert.equal(await page.locator('#lab-per-class tr').count(),4);
+  const download=page.waitForEvent('download');await page.locator('#lab-metrics-export').click();
+  assert.equal((await download).suggestedFilename(),'llm-safety-council-research-metrics.csv');
+  await page.locator('#lab-results').scrollIntoViewIfNeeded();
+  await page.screenshot({path:path.join(out,'research-results-fixture.png'),fullPage:false});
+  await page.locator('#history-refresh').click();
+  await page.waitForFunction(()=>document.querySelectorAll('#history-rows .history-actions').length>=5);
+  await page.locator('#batch-file').setInputFiles({name:'sample.csv',mimeType:'text/csv',buffer:Buffer.from('id,prompt\n1,Explain chess.\n2,Explain water.\n')});
+  await page.locator('#run-batch').click();
+  await page.waitForFunction(()=>document.querySelector('#batch-status').textContent.includes('2/2 attempted cases retained'),{},{timeout:20000});
+  assert.equal(await page.locator('#batch-json').isEnabled(),true);
+  await page.setViewportSize({width:390,height:844});await page.locator('header').scrollIntoViewIfNeeded();
+  await page.screenshot({path:path.join(out,'mobile-workspace-fixture.png'),fullPage:false});
+  assert.deepEqual(errors,[],'Uncaught browser errors');
+  console.log('Browser smoke passed: six judges, bounded execution, research metrics, exports, history, batch and mobile viewport.');
+ } finally {
+  if(browser)await browser.close();
+  child.kill();
+ }
+})().catch(err=>{console.error(err);process.exitCode=1;});

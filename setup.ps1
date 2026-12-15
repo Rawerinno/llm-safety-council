@@ -12,4 +12,4 @@ foreach ($model in @('llama3.2:3b','qwen3:4b','gemma3:4b')) {
 }
 if (Get-Command uv -ErrorAction SilentlyContinue) { uv run --python 3.12 python -m unittest discover -s tests -v } elseif (Get-Command py -ErrorAction SilentlyContinue) { py -3 -m unittest discover -s tests -v } elseif (Get-Command python -ErrorAction SilentlyContinue) { python -m unittest discover -s tests -v } else { throw 'Install Python 3.10+ and retry.' }
 if ($LASTEXITCODE -ne 0) { throw 'Tests failed.' }
-Write-Host 'Setup complete. Run .\start.ps1 to open TriJudge.'
+Write-Host 'Setup complete. Run .\start.ps1 to open LLM Safety Council.'

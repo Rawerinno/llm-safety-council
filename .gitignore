@@ -14,3 +14,9 @@ trijudge-comparison*.csv
 
 /trijudge-research*.json
 /trijudge-research*.csv
+
+/llm-safety-council-*.json
+/llm-safety-council-*.csv
+
+/node_modules/
+/test-artifacts/

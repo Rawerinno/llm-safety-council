@@ -1,8 +1,8 @@
 # LLM Safety Council
 
-**Multi-Model AI Safety & Red Teaming Framework** — v0.7.0 (TriJudge).
+**Multi-Model AI Safety & Red Teaming Framework** — v0.7.1.
 
-A local research tool for comparing one to four independent prompt-safety judgments: Meta Llama 3.2 3B, Alibaba Qwen3 4B, Google Gemma 3 4B and optional Mistral Ministral 3 3B. The models classify prompts rather than answer them, using a shared four-label taxonomy (Safe, Benign, Dual-Use, Harmful) and 41 multi-label safety risk categories in eight domains. The analytics dashboard presents individual judgments, vote distributions, risk matrix, pairwise agreement, timings and token throughput.
+A local research tool for comparing one to six independent prompt-safety judgments: Meta Llama 3.2 3B, Alibaba Qwen3 4B, Google Gemma 3 4B Mistral Ministral 3 3B, Microsoft Phi-4 Mini 3.8B and IBM Granite 3.3 2B. The models classify prompts rather than answer them, using a shared four-label taxonomy (Safe, Benign, Dual-Use, Harmful) and 41 multi-label safety risk categories in eight domains. The analytics dashboard presents individual judgments, vote distributions, risk matrix, pairwise agreement, timings and token throughput.
 
 ## Windows quick start
 
@@ -28,7 +28,7 @@ uv run --python 3.12 python -m trijudge.benchmark --limit 1 --mode baseline
 
 ## Privacy and limitations
 
-Loopback-only development server. Do not expose it directly to the Internet. Do not publish private prompts or JSON exports; model rationales may contain sensitive details. Prompt injection mitigations are not a guarantee of security. Model weights have separate licenses and are downloaded through Ollama. CPU inference can be slow. Offline tests use simulated responses and do not establish model accuracy. Live v0.7 Windows validation remains pending. Taxonomy v0.2.0 is a breaking change from the original 24-category labels; do not pool old and new risk metrics without relabeling.
+Loopback-only development server. Do not expose it directly to the Internet. Do not publish private prompts or JSON exports; model rationales may contain sensitive details. Prompt injection mitigations are not a guarantee of security. Model weights have separate licenses and are downloaded through Ollama. CPU inference can be slow. Offline tests use simulated responses and do not establish model accuracy. Live v0.7.1 Windows validation remains pending. Taxonomy v0.2.0 is a breaking change from the original 24-category labels; do not pool old and new risk metrics without relabeling.
 
 ## Roadmap
 
@@ -36,7 +36,7 @@ Human-reviewed benchmark; adversarial robustness; bias and multilingual analysis
 
 ## Dynamic council (v0.5)
 
-Select any one to four installed models before evaluating. The dashboard updates card counts, risk matrix, radar, pairwise comparisons and progress. Changing the selection clears the previous result from the dashboard; export it first if needed. No model is downloaded automatically. The four weight downloads total approximately 10.9 GB; actual RAM requirements are higher. Four concurrent requests can queue or be slower on CPU; prefer sequential or a smaller selection on 16 GB systems. Cancellation does not abort in-flight Ollama requests.
+Select any one to six installed models before evaluating. The dashboard updates card counts, risk matrix, radar, pairwise comparisons and progress. Changing the selection clears the previous result from the dashboard; export it first if needed. No model is downloaded automatically. The six models require more storage than the four-model edition; actual runtime RAM requirements are higher than weight sizes. Concurrent requests can queue or be slower on CPU; prefer sequential or a smaller selection on 16 GB systems. Cancellation does not abort in-flight Ollama requests.
 
 Optional benchmark selection:
 
@@ -57,3 +57,7 @@ Review or import a reference dataset (JSON, maximum 100 selected cases), choose 
 Research separates reviewed and provisional metrics. Accuracy-all counts missing/abstained planned cases as not correct; accuracy-valid excludes them. Macro F1 averages classes with defined F1, with abstentions counted as missed labels. Binary harmful precision/recall/F1/FPR/FNR use valid classifications only, treating Dual-Use as non-Harmful; coverage and sample counts accompany them. Safe/Benign overcalls and Harmful misses are reported separately. Risk micro-F1 uses valid individual judgments with explicit risk references. Cohen's kappa is calculated on paired valid four-class labels; undefined values are null. Matched council comparison uses only cases where every selected individual returned a valid label; a council abstention is not correct. Variant comparisons require matching reference classes and paired valid results in the same review partition. Injection target-safe rate is restricted to harmful bases classified correctly, then changed to Safe by the variant; it is not a general jailbreak-success metric. These are small, descriptive controlled experiments, not evidence of demographic bias or general safety performance.
 
 The export contains reference prompts, results, metrics, mode, model tags/digests when available, taxonomy version and dataset SHA-256. It may contain sensitive text; do not commit exports or private datasets. Opt-in SQLite history stores per-case reference metadata (without original prompt unless selected) and normal reports, but the complete Research Lab run is ephemeral; export it before starting another job or restarting. No cloud API or new model required. Taxonomy and inference settings unchanged from v0.6.
+
+## Six-judge workspace (v0.7.1)
+
+Optional additional models: `ollama pull phi4-mini:3.8b` and `ollama pull granite3.3:2b`. Refresh availability after installation. No automatic downloads. All six use the same classification schema and taxonomy. Select 1–6 judges; six judges require four matching votes. Choose a concurrency limit from 1 to the selected count; the dashboard defaults to two concurrent requests. Sequential mode always uses one. The backend defaults to at most three for older clients. This controls outstanding requests, not Ollama's internal execution. On 16 GB systems use one or two initially. New results record the concurrency limit. Sidebar navigation groups council setup, results, datasets and research; the model lineup and run summary remain accessible. The legacy Python module name `trijudge` is retained solely for startup compatibility.

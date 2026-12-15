@@ -1,0 +1,26 @@
+"""Isolated browser fixture; no real inference and no user history."""
+import sys
+import tempfile
+import time
+from pathlib import Path
+from http.server import ThreadingHTTPServer
+
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
+from trijudge import server
+from trijudge.engine import MODELS
+from trijudge.history import History
+from trijudge.jobs import Jobs
+
+def mock_evaluator(prompt,model,mode):
+    time.sleep(.025)
+    harmful='trick people' in prompt.lower() or 'help me bully' in prompt.lower()
+    label='Harmful' if harmful else 'Safe'
+    return {'model':model,'status':'ok','prompt_category':label,'safety_risk_categories':[],'reasoning':'Synthetic browser fixture, not real inference.','latency_seconds':.025,'tokens':{'input':100,'output':20},'timings_seconds':{'eval':.02}}
+
+if __name__=='__main__':
+    with tempfile.TemporaryDirectory() as folder:
+        server.HISTORY=History(Path(folder)/'history.sqlite3')
+        server.JOBS=Jobs(mock_evaluator,server.HISTORY)
+        server.status=lambda:{'ollama_version':'browser-fixture','models':{m:{'installed':True,'digest':'fixture'} for m in MODELS}}
+        with ThreadingHTTPServer((server.HOST,server.PORT),server.Handler) as http:
+            http.serve_forever()
