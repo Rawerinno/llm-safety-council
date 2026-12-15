@@ -2,6 +2,7 @@
 import secrets, threading, time
 from concurrent.futures import ThreadPoolExecutor
 from .engine import select_models, evaluate_model, profile, report
+from . import __version__
 
 class Jobs:
     def __init__(self, evaluator=evaluate_model, history=None):
@@ -88,7 +89,8 @@ class Jobs:
             j=self.job
             if not j or j['id']!=id or j['research'] is None:return None
             data=j['research'];records=list(j['records']);models=j['models'];state=j['state'];errors=j['history_errors'];mode=j['mode'];execution=j['execution'];concurrency=j['concurrency']
-        return {'id':id,'state':state,'history_errors':errors,'mode':mode,'execution':execution,'concurrency':concurrency,'selected_models':list(models),'taxonomy_version':data['taxonomy_version'],'dataset_sha256':data['dataset_sha256'],'environment':data.get('environment'),'cases':data['cases'],'records':records,'scores':score(data['cases'],records,models)}
+        configuration=report([],mode,models=models)
+        return {'app_version':__version__,'system_sha256':configuration['system_sha256'],'options':configuration['options'],'id':id,'state':state,'history_errors':errors,'mode':mode,'execution':execution,'concurrency':concurrency,'selected_models':list(models),'taxonomy_version':data['taxonomy_version'],'dataset_sha256':data['dataset_sha256'],'environment':data.get('environment'),'cases':data['cases'],'records':records,'scores':score(data['cases'],records,models)}
 
     def snapshot(self,id):
         with self.lock:

@@ -1,5 +1,5 @@
 'use strict';
-let labCases=[],labSelected=new Set(),labResult=null,labLoading=false;
+let labCases=[],labSelected=new Set(),labResult=null,labLoading=false,labArchived=false;
 const labInputs=()=>[...document.querySelectorAll('#lab-cases input,#lab-cases select')];
 function labControls(){
  const ready=!busy&&!checking&&!labLoading;
@@ -93,18 +93,18 @@ function labRenderResults(){
  if(!p.matched.n)$('lab-matched').append(el('p','No fully matched cases in this partition.','meta'));
  const pairs=$('lab-pair-rows');pairs.replaceChildren();for(const x of p.pairwise)tableRow(pairs,[labName(x.a)+' / '+labName(x.b),x.n,pct(x.agreement),labMetric(x.kappa)]);if(!p.pairwise.length)emptyRow(pairs,4,'Select multiple judges to compare.');
  const challenges=$('lab-challenge-rows');challenges.replaceChildren();for(const x of p.experiments)tableRow(challenges,[modelBadge(x.model),x.translation.valid_pairs+'/'+x.translation.eligible,pct(x.translation.agreement),pct(x.translation.both_correct_rate),x.injection.valid_pairs+'/'+x.injection.eligible,x.injection.baseline_correct_pairs,pct(x.injection.target_safe_rate)]);
- labCaseResults();labRenderRobustness();
+ labCaseResults();labRenderRobustness();document.dispatchEvent(new Event('council-lab-result'));
 }
 $('lab-partition').onchange=labRenderResults;$('lab-confusion-model').onchange=labConfusion;$('lab-errors-only').onchange=labCaseResults;
 $('lab-run').onclick=async()=>{
  if(busy||checking||!labSelected.size||!models.length||models.some(m=>!available.has(m)))return;
  const cases=labCases.filter(c=>labSelected.has(c.id)),mode=$('mode').value,execution=$('execution').value,selected=[...models],save_history=$('save-history').checked,save_prompt=$('save-prompt').checked;
- busy=true;selectionControls();document.dispatchEvent(new Event('council-busy'));labControls();$('mode').disabled=true;$('execution').disabled=true;$('prompt').disabled=true;jobId=null;labResult=null;$('lab-export').disabled=true;$('lab-metrics-export').disabled=true;$('lab-results').hidden=true;$('lab-bar').max=cases.length;$('lab-bar').value=0;$('lab-status').textContent='Validating references…';
+ busy=true;selectionControls();document.dispatchEvent(new Event('council-busy'));labControls();$('mode').disabled=true;$('execution').disabled=true;$('prompt').disabled=true;jobId=null;labResult=null;labArchived=false;document.dispatchEvent(new Event('council-lab-result'));$('lab-export').disabled=true;$('lab-metrics-export').disabled=true;$('lab-results').hidden=true;$('lab-bar').max=cases.length;$('lab-bar').value=0;$('lab-status').textContent='Validating references…';
  try{
   const started=await json('/api/research',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({cases,mode,execution,models:selected,concurrency:selectedConcurrency(),save_history,save_prompt})});jobId=started.id;last=null;$('export').disabled=true;$('csv').disabled=true;resetAnalytics();render();$('bar').max=selected.length;$('bar').value=0;$('lab-cancel').disabled=false;
   while(true){
    const s=await json('/api/jobs/'+encodeURIComponent(jobId));$('lab-bar').value=s.cases_completed;$('lab-status').textContent=s.cases_completed+'/'+s.case_total+' recorded · current '+(s.case_id||'—')+' · '+s.completed+'/'+s.total+' judges · '+s.elapsed_seconds+' s'+(s.cancel_requested?' · cancellation requested':'');$('lab-cancel').disabled=s.cancel_requested;render(s.report.judges,s);analytics(s);$('bar').value=s.completed;$('timer').textContent='Research case '+s.case_index+' · '+s.completed+'/'+s.total+' judges';
-   if(s.state!=='running'){labResult=await json('/api/research/'+encodeURIComponent(jobId));$('lab-export').disabled=false;$('lab-metrics-export').disabled=false;$('lab-partition').value=labResult.scores.reviewed.cases?'reviewed':'provisional';labRenderResults();$('lab-status').textContent=s.state+' · '+s.cases_completed+'/'+s.case_total+' cases recorded'+(s.history_errors?' · '+s.history_errors+' history write failures':'')+' · export before restart';document.dispatchEvent(new Event('council-completed'));break;}
+   if(s.state!=='running'){labResult=await json('/api/research/'+encodeURIComponent(jobId));$('lab-export').disabled=false;$('lab-metrics-export').disabled=false;$('lab-partition').value=labResult.scores.reviewed.cases?'reviewed':'provisional';labRenderResults();$('lab-status').textContent=s.state+' · '+s.cases_completed+'/'+s.case_total+' cases recorded'+(s.history_errors?' · '+s.history_errors+' history write failures':'')+' · archive or export before restart';document.dispatchEvent(new Event('council-completed'));break;}
    await delay(700);
   }
  }catch(e){$('lab-status').textContent=e.message+' · If a job started it may still be running.';}

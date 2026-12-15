@@ -20,3 +20,5 @@ trijudge-comparison*.csv
 
 /node_modules/
 /test-artifacts/
+
+/llm-safety-council-*.html

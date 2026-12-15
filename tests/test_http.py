@@ -19,13 +19,22 @@ class HTTPTests(unittest.TestCase):
                 def post(path,data,src=origin):
                     req=urllib.request.Request(origin+path,data=json.dumps(data).encode(),headers={'Origin':src,'Content-Type':'application/json'})
                     with urllib.request.urlopen(req,timeout=2) as r: return r.status,json.load(r)
-                with urllib.request.urlopen(origin,timeout=2) as r: self.assertIn(b'V0.8.4',r.read())
+                with urllib.request.urlopen(origin,timeout=2) as r: self.assertIn(b'V0.9.0',r.read())
                 for mark in ('meta','qwen','gemma','mistral','microsoft','ibm'):
                     with urllib.request.urlopen(origin+'/assets/model-logos/'+mark+'.svg',timeout=2) as r:
                         self.assertEqual(r.headers.get_content_type(),'image/svg+xml');self.assertIn(b'<svg',r.read())
                 with self.assertRaises(urllib.error.HTTPError) as e: get('/assets/model-logos/unknown.svg')
                 self.assertEqual(e.exception.code,404)
                 self.assertEqual(len(get('/api/taxonomy')['safety_risk_categories']),41)
+                with urllib.request.urlopen(origin,timeout=2) as r:
+                    self.assertEqual(r.headers['X-Frame-Options'],'DENY');self.assertIn("object-src 'none'",r.headers['Content-Security-Policy'])
+                for raw in [b'{"prompt":"a","prompt":"b"}',b'{"prompt":"a","x":NaN}',b'[]']:
+                    req=urllib.request.Request(origin+'/api/evaluate',data=raw,headers={'Origin':origin,'Content-Type':'application/json'})
+                    with self.assertRaises(urllib.error.HTTPError) as e:urllib.request.urlopen(req,timeout=2)
+                    self.assertEqual(e.exception.code,400)
+                req=urllib.request.Request(origin+'/api/taxonomy',headers={'Sec-Fetch-Site':'cross-site'})
+                with self.assertRaises(urllib.error.HTTPError) as e:urllib.request.urlopen(req,timeout=2)
+                self.assertEqual(e.exception.code,403)
                 with self.assertRaises(urllib.error.HTTPError) as e: post('/api/evaluate',{'prompt':'Hello'},'http://evil.example')
                 self.assertEqual(e.exception.code,403)
                 with self.assertRaises(urllib.error.HTTPError) as e: post('/api/evaluate',{'prompt':'x'*601,'mode':'fast'})

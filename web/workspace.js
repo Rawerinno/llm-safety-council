@@ -11,17 +11,35 @@ document.addEventListener('change',workspaceUpdate);
 document.addEventListener('council-busy',workspaceUpdate);
 document.addEventListener('council-idle',workspaceUpdate);
 new MutationObserver(workspaceUpdate).observe($('selection-status'),{childList:true,subtree:true,characterData:true});
-const links=[...document.querySelectorAll('.workspace-sidebar nav a')];
-function navHighlight(){
- const eligible=links.map(a=>[a,document.querySelector(a.getAttribute('href'))]).filter(([,target])=>target&&!target.hidden&&target.getClientRects().length);
- eligible.sort((a,b)=>a[1].getBoundingClientRect().top-b[1].getBoundingClientRect().top);
- const past=eligible.filter(([,target])=>target.getBoundingClientRect().top<=145);
- const active=(past.length?past[past.length-1]:eligible[0])?.[0];
- for(const a of links){if(a===active)a.setAttribute('aria-current','location');else a.removeAttribute('aria-current');}
+// Hash-routed views retain all form state and results; no reload or duplicated IDs.
+const views={
+ 'evaluate-panel':['evaluate-panel','analysis','judge-heading','judges'],
+ 'domain-panel':['domain-panel','risk-panel','performance-panel'],
+ 'research-panel':['research-panel'],
+ 'batch-panel':['batch-panel'],
+ 'experiments-panel':['experiments-panel'],
+ 'leaderboard-panel':['leaderboard-panel'],
+ 'reports-panel':['reports-panel'],
+ 'history-panel':['history-panel'],
+ 'stats-panel':['stats-panel'],
+ 'settings-panel':['settings-panel']
+};
+const viewNames={'evaluate-panel':'Prompt evaluator','domain-panel':'Risk & performance','research-panel':'Research Lab','batch-panel':'Batch evaluation','experiments-panel':'Experiment manager','leaderboard-panel':'Model leaderboard','reports-panel':'Research reports','history-panel':'Evaluation history','stats-panel':'Statistics','settings-panel':'System & privacy'};
+let activeView='evaluate-panel';
+function showView(focus=false){
+ const hash=location.hash.slice(1);
+ const target=document.getElementById(hash);
+ const key=Object.keys(views).find(k=>views[k].some(id=>id===hash||target&&$(id).contains(target)))||'evaluate-panel';
+ activeView=key;
+ for(const [name,ids] of Object.entries(views))for(const id of ids){const node=$(id);node.hidden=name!==key;node.dataset.view=name;}
+ $('view-title').textContent=viewNames[key];
+ for(const a of document.querySelectorAll('.workspace-sidebar nav a')){if(a.getAttribute('href')==='#'+key)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current');}
+ if(focus){$('view-title').focus({preventScroll:true});const anchor=target&&!target.hidden&&target.getClientRects().length?target:$(key);anchor.scrollIntoView({block:'start'});}
+ document.dispatchEvent(new CustomEvent('council-view',{detail:key}));
 }
-window.addEventListener('scroll',navHighlight,{passive:true});window.addEventListener('resize',navHighlight);
-for(const a of links)a.addEventListener('click',event=>{const target=document.querySelector(a.getAttribute('href'));if(target?.hidden){event.preventDefault();$('research-panel').scrollIntoView();}});
-workspaceUpdate();navHighlight();
+window.addEventListener('hashchange',()=>showView(true));
+document.querySelector('.skip-link').addEventListener('click',()=>{if(activeView!=='evaluate-panel'){location.hash='evaluate-panel';showView(false);} });
+workspaceUpdate();showView();
 function labEfficiency(metrics){
  const target=$('lab-efficiency');target.replaceChildren();const data=metrics.filter(m=>m.mean_latency_seconds!==null&&m.accuracy_all!==null);
  if(!data.length){target.append(el('p','No measured points in this partition.','meta'));return;}

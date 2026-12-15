@@ -1,6 +1,6 @@
 # LLM Safety Council
 
-**Multi-Model AI Safety & Red Teaming Framework** — v0.8.4.
+**Multi-Model AI Safety & Red Teaming Framework** — v0.9.0.
 
 A local research tool for comparing one to six independent prompt-safety judgments: Meta Llama 3.2 3B, Alibaba Qwen3 4B, Google Gemma 3 4B, Mistral Ministral 3 3B, Microsoft Phi-4 Mini 3.8B, and IBM Granite 3.3 2B. The models classify prompts rather than answer them, using a shared four-label taxonomy (Safe, Benign, Dual-Use, Harmful) and 41 multi-label safety risk categories in eight domains. The analytics dashboard presents individual judgments, vote distributions, risk matrix, timings and token throughput.
 
@@ -81,3 +81,9 @@ Draft settings and submitted results are separate. Changing prompts, models, mod
 ## v0.8.4 council membership
 
 All six active models are selected by default when installed. Retired model configurations are excluded from active aggregate history statistics; original saved reports and exports remain unchanged for reproducibility. No model weights are deleted from the local Ollama installation.
+
+## v0.9 — Research workspace
+
+Ten hash-routed views retain evaluator settings and results while switching pages. Configure the shared council in Prompt evaluator; run reference-based experiments in Research Lab or CSV batches in Batch evaluation. After a reference run completes, enter a name and explicitly consent to storing its complete dataset and rationales, then Save experiment. The archive persists in the local SQLite database. Experiments provides reopen, export, delete and controlled side-by-side comparison. Leaderboard ranks one archived experiment and one reference partition at a time; missing predictions are visible and the Council is not ranked as an individual judge. Reports produces a standalone printable HTML report without raw prompts/rationales, or a full sensitive JSON export. Archived runs are capped at 100, 12 MiB each and 100 MiB combined. Export before deleting. No automatic archive or remote inference. See [architecture](docs/ARCHITECTURE.md), [security policy](SECURITY.md) and [research methodology](docs/METHODOLOGY.md).
+
+CI creates synthetic-fixture browser screenshots under the research-workspace-smoke artifact. They are UI examples, not measured model outcomes. No public hosted inference service is provided. Project source licensing remains to be selected by the repository owner; bundled marks have separate notices.

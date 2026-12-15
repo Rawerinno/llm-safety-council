@@ -17,6 +17,7 @@ jobs:
       - run: node --check web/research.js
 
       - run: node --check web/workspace.js
+      - run: node --check web/experiments.js
 
   browser:
     runs-on: ubuntu-24.04

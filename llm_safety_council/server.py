@@ -1,4 +1,4 @@
-import json, threading, webbrowser, sqlite3
+import json, threading, webbrowser, sqlite3, socket
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from .engine import status
@@ -6,6 +6,7 @@ from .jobs import Jobs
 from .taxonomy import TAXONOMY
 from .history import History,parse_batch
 from .research import starter,robustness_starter,validate_cases,fingerprint
+from .experiments import ExperimentStore,compare,report_html
 from urllib.parse import urlsplit,parse_qs
 
 WEB=Path(__file__).resolve().parents[1]/'web'
@@ -13,19 +14,57 @@ HOST='127.0.0.1'; PORT=8765
 HISTORY=History(Path(__file__).resolve().parents[1]/'data'/'history.sqlite3')
 JOBS=Jobs(history=HISTORY)
 ORIGIN=f'http://{HOST}:{PORT}'
+def strict_object(pairs):
+    out={}
+    for key,value in pairs:
+        if key in out:raise ValueError('Duplicate JSON key.')
+        out[key]=value
+    return out
+
+def reject_constant(value):raise ValueError('Non-finite JSON value.')
+
 class Handler(BaseHTTPRequestHandler):
+    timeout=15
+    server_version='LLMSafetyCouncil'
+    sys_version=''
     def log_message(self,*args): pass # no prompt logging
     def send(self, code, body, mime='application/json; charset=utf-8'):
         if not isinstance(body,bytes): body=json.dumps(body,ensure_ascii=False).encode()
         self.send_response(code); self.send_header('Content-Type',mime); self.send_header('Content-Length',str(len(body)))
-        self.send_header('Cache-Control','no-store'); self.send_header('X-Content-Type-Options','nosniff'); self.send_header('Referrer-Policy','no-referrer')
-        self.send_header('Content-Security-Policy',"default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'")
+        self.send_header('Cache-Control','no-store'); self.send_header('X-Content-Type-Options','nosniff'); self.send_header('Referrer-Policy','no-referrer'); self.send_header('X-Frame-Options','DENY'); self.send_header('Permissions-Policy','camera=(), microphone=(), geolocation=()'); self.send_header('Cross-Origin-Resource-Policy','same-origin')
+        self.send_header('Content-Security-Policy',"default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self'; object-src 'none'; form-action 'none'; frame-ancestors 'none'; base-uri 'none'")
         self.end_headers(); self.wfile.write(body)
     def valid_host(self): return self.headers.get('Host')==f'{HOST}:{PORT}'
+    def same_site(self):
+        return self.headers.get('Sec-Fetch-Site') not in ('cross-site','same-site')
+    def read_json(self,maximum):
+        if self.headers.get_content_type()!='application/json' or self.headers.get('Transfer-Encoding') is not None:raise ValueError('Expected JSON with Content-Length.')
+        lengths=self.headers.get_all('Content-Length') or []
+        if len(lengths)!=1 or not lengths[0].isascii() or not lengths[0].isdigit():raise ValueError('Invalid input size.')
+        length=int(lengths[0])
+        if not 0<length<=maximum:raise ValueError('Invalid input size.')
+        try:raw=self.rfile.read(length)
+        except (OSError,socket.timeout):raise ValueError('Incomplete request.')
+        if len(raw)!=length:raise ValueError('Incomplete request.')
+        data=json.loads(raw,object_pairs_hook=strict_object,parse_constant=reject_constant)
+        if not isinstance(data,dict):raise ValueError('Expected JSON object.')
+        return data
     def do_GET(self):
-        if not self.valid_host(): return self.send(403,{'error':'Invalid host'})
+        if not self.valid_host() or not self.same_site(): return self.send(403,{'error':'Invalid host'})
         path=urlsplit(self.path).path
         query=parse_qs(urlsplit(self.path).query)
+        if path=='/api/experiments' or path.startswith('/api/experiments/'):
+            try:
+                store=ExperimentStore(HISTORY.path)
+                if path=='/api/experiments':return self.send(200,{'items':store.list()})
+                ident=path.removeprefix('/api/experiments/')
+                if ident.endswith('/report'):
+                    item=store.detail(ident.removesuffix('/report'))
+                    if not item:return self.send(404,{'error':'Experiment not found'})
+                    return self.send(200,report_html(item).encode('utf-8'),'text/plain; charset=utf-8')
+                item=store.detail(ident)
+                return self.send(200,item) if item else self.send(404,{'error':'Experiment not found'})
+            except (OSError,sqlite3.Error):return self.send(500,{'error':'Experiment archive unavailable'})
         if path=='/api/research/starter':return self.send(200,starter())
         if path=='/api/research/robustness':return self.send(200,robustness_starter())
         if path.startswith('/api/research/'):
@@ -56,14 +95,34 @@ class Handler(BaseHTTPRequestHandler):
         if self.path=='/api/status':
             try: return self.send(200,status())
             except Exception: return self.send(503,{'error':'Ollama not reachable. Open Ollama and check installed models.'})
-        files={'/':('index.html','text/html'),'/app.js':('app.js','application/javascript'),'/style.css':('style.css','text/css'),'/history.js':('history.js','application/javascript'),'/research.js':('research.js','application/javascript'),'/workspace.js':('workspace.js','application/javascript')}
+        files={'/':('index.html','text/html'),'/app.js':('app.js','application/javascript'),'/style.css':('style.css','text/css'),'/history.js':('history.js','application/javascript'),'/research.js':('research.js','application/javascript'),'/workspace.js':('workspace.js','application/javascript'),'/experiments.js':('experiments.js','application/javascript')}
         # Exact allowlist: no arbitrary file or directory access.
         for mark in ('meta','qwen','gemma','mistral','microsoft','ibm'):
             name=f'assets/model-logos/{mark}.svg';files['/'+name]=(name,'image/svg+xml')
         if self.path not in files: return self.send(404,{'error':'Not found'})
         name,mime=files[self.path]; self.send(200,(WEB/name).read_bytes(),mime+'; charset=utf-8')
     def do_POST(self):
-        if not self.valid_host() or self.headers.get('Origin')!=ORIGIN: return self.send(403,{'error':'Invalid origin'})
+        if not self.valid_host() or not self.same_site() or self.headers.get('Origin')!=ORIGIN: return self.send(403,{'error':'Invalid origin'})
+        if self.path=='/api/experiments/save' or self.path=='/api/experiments/compare' or (self.path.startswith('/api/experiments/') and self.path.endswith('/delete')):
+            try:
+                store=ExperimentStore(HISTORY.path)
+                data=self.read_json(16000)
+                if self.path=='/api/experiments/save':
+                    if data.get('confirm_sensitive_storage') is not True:raise ValueError('Explicit archive consent required.')
+                    job_id=data.get('job_id')
+                    if not isinstance(job_id,str):raise ValueError('Invalid job ID.')
+                    run=JOBS.research_result(job_id)
+                    return self.send(201,store.save(data.get('name'),run))
+                if self.path=='/api/experiments/compare':
+                    a,b=data.get('a'),data.get('b')
+                    if not isinstance(a,str) or not isinstance(b,str):raise ValueError('Invalid experiment ID.')
+                    x,y=store.detail(a),store.detail(b)
+                    if not x or not y:return self.send(404,{'error':'Experiment not found'})
+                    return self.send(200,compare(x,y,data.get('partition')))
+                ident=self.path.removeprefix('/api/experiments/').removesuffix('/delete')
+                return self.send(200,{'deleted':True}) if store.delete(ident) else self.send(404,{'error':'Experiment not found'})
+            except (ValueError,TypeError,KeyError):return self.send(400,{'error':'Invalid archive request or archive unavailable: check name, consent, run state and storage limits.'})
+            except (OSError,sqlite3.Error):return self.send(500,{'error':'Experiment archive unavailable'})
         if self.path.startswith('/api/jobs/') and self.path.endswith('/cancel'):
             job_id=self.path.removeprefix('/api/jobs/').removesuffix('/cancel')
             return self.send(200,{'cancel_requested':True}) if JOBS.cancel(job_id) else self.send(404,{'error':'Job not found'})
@@ -73,11 +132,7 @@ class Handler(BaseHTTPRequestHandler):
             except (OSError,sqlite3.Error):return self.send(500,{'error':'History unavailable'})
         if self.path not in ('/api/evaluate','/api/batch','/api/research'): return self.send(404,{'error':'Not found'})
         try:
-            if self.headers.get_content_type()!='application/json': raise ValueError('Expected JSON.')
-            length=int(self.headers.get('Content-Length','0'))
-            if not 0<length<=(2*1024*1024 if self.path in ('/api/batch','/api/research') else 64000): raise ValueError('Invalid input size.')
-            data=json.loads(self.rfile.read(length))
-            if not isinstance(data,dict): raise ValueError('Expected JSON object.')
+            data=self.read_json(2*1024*1024 if self.path in ('/api/batch','/api/research') else 64000)
             mode=data.get('mode','baseline');execution=data.get('execution','parallel');models=data.get('models');concurrency=data.get('concurrency')
             save=data.get('save_history',False);keep=data.get('save_prompt',False)
             if self.path=='/api/research':
