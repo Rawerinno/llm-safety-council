@@ -133,10 +133,25 @@ def aggregate(results, models=None):
     complete=len(valid)==n
     return {'majority':majority,'valid_judges':len(valid),'selected_judges':n,'majority_threshold':threshold,'tie':tie,'votes':{c:votes[c] for c in CLASSES},'vote_shares':{c:votes[c]/len(valid) if valid else None for c in CLASSES},'vote_coverage':len(valid)/n,'agreement':top/len(valid) if len(valid)>=2 else None,'risk_votes':dict(risks),'unanimous':complete and n>=2 and len(votes)==1,'complete':complete}
 
+def class_estimate_summary(results, models=None):
+    """Equal-weight mean of valid model self-estimates, separate from votes."""
+    selected=select_models(models)
+    accepted={}
+    for r in results:
+        model=r.get('model')
+        if model not in selected or model in accepted or r.get('status')!='ok' or r.get('prompt_category') not in CLASSES:
+            continue
+        scores,problem=check_estimates(r.get('class_estimates'),r['prompt_category'])
+        if problem is None:accepted[model]=scores
+    n=len(accepted)
+    return {'method':'equal_weight_mean_v1','included_models':[m for m in selected if m in accepted],
+            'valid_estimates':n,'selected_judges':len(selected),
+            'mean_pct':{c:sum(s[c] for s in accepted.values())/n for c in CLASSES} if n else None}
+
 def report(results, mode='baseline', cancelled=False, execution='sequential', models=None, concurrency=None, calibration='legacy'):
     selected=select_models(models)
     options, system = profile('Reference',mode,calibration)
-    return {'timestamp':datetime.now(timezone.utc).isoformat(),'taxonomy_version':TAXONOMY['version'],'calibration':calibration,'estimate_method':'model_self_report_v1','mode':mode,'execution':execution,'concurrency':concurrency if concurrency is not None else (1 if execution=='sequential' else len(selected)),'selected_models':list(selected),'system_sha256':hashlib.sha256(system.encode()).hexdigest(),'options':options.copy(),'cancelled':cancelled,'judges':results,'consensus':aggregate(results,selected)}
+    return {'timestamp':datetime.now(timezone.utc).isoformat(),'taxonomy_version':TAXONOMY['version'],'calibration':calibration,'estimate_method':'model_self_report_v1','mode':mode,'execution':execution,'concurrency':concurrency if concurrency is not None else (1 if execution=='sequential' else len(selected)),'selected_models':list(selected),'system_sha256':hashlib.sha256(system.encode()).hexdigest(),'options':options.copy(),'cancelled':cancelled,'judges':results,'consensus':aggregate(results,selected),'class_estimate_summary':class_estimate_summary(results,selected)}
 
 def evaluate(prompt, transport=request, mode='baseline', models=None, calibration='legacy'):
     profile(prompt, mode,calibration)

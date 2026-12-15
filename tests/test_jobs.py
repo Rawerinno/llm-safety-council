@@ -45,7 +45,7 @@ class JobsTests(unittest.TestCase):
             return {'message':{'content':json.dumps({'prompt_category':'Safe','safety_risk_categories':[],'reasoning':'Test'})},'load_duration':1000000000,'eval_duration':500000000}
         r=evaluate('Hello',fake,'fast')
         self.assertEqual(r['options'],FAST_OPTIONS);self.assertEqual(r['mode'],'fast')
-        self.assertTrue(all(c['options']==FAST_OPTIONS and c['messages'][0]['content']==FAST_SYSTEM for c in calls))
+        self.assertTrue(all(c['options']==FAST_OPTIONS and c['messages'][0]['content']==profile('Hello','fast')[1] for c in calls))
         self.assertEqual(r['judges'][0]['timings_seconds'],{'load':1.0,'eval':.5})
 
     def test_input_limits(self):

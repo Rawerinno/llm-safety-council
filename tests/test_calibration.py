@@ -1,5 +1,5 @@
 import json,unittest,time
-from llm_safety_council.engine import MODELS,profile,evaluate,evaluate_model,report,aggregate
+from llm_safety_council.engine import MODELS,profile,evaluate,evaluate_model,report,aggregate,class_estimate_summary
 from llm_safety_council.jobs import Jobs
 from llm_safety_council.calibration import consistency_flags,check_estimates
 from llm_safety_council.experiments import compare
@@ -67,3 +67,17 @@ class CalibrationTests(unittest.TestCase):
             with self.subTest(code=code):
                 x=evaluate_model('Test',MODELS[0],transport(json.dumps({**result('Benign'),'class_estimates':bad})))
                 self.assertEqual(x['status'],'ok');self.assertEqual(x['prompt_category'],'Benign');self.assertIsNone(x['class_estimates']);self.assertEqual(x['estimate_error'],code)
+
+    def test_equal_weight_combined_estimates(self):
+        a={'model':MODELS[0],'status':'ok',**result('Safe'),'class_estimates':{'Safe':70,'Benign':20,'Dual-Use':8,'Harmful':2}}
+        b={'model':MODELS[1],'status':'ok',**result('Benign'),'class_estimates':{'Safe':10,'Benign':60,'Dual-Use':20,'Harmful':10}}
+        c={'model':MODELS[2],'status':'ok',**result('Safe'),'class_estimates':None}
+        d={'model':MODELS[3],'status':'error','class_estimates':a['class_estimates']}
+        e={'model':MODELS[4],'status':'ok',**result('Safe'),'class_estimates':{'Safe':70,'Benign':20,'Dual-Use':8,'Harmful':1}}
+        s=class_estimate_summary([a,b,c,d,e])
+        self.assertEqual(s['mean_pct'],{'Safe':40,'Benign':40,'Dual-Use':14,'Harmful':6})
+        self.assertEqual(s['valid_estimates'],2);self.assertEqual(s['selected_judges'],6)
+        self.assertEqual(s['included_models'],list(MODELS[:2]))
+        self.assertEqual(report([a,b,c,d,e])['class_estimate_summary'],s)
+        self.assertIsNone(class_estimate_summary([c,d,e])['mean_pct'])
+        self.assertEqual(class_estimate_summary([a,b],MODELS[:1])['mean_pct'],a['class_estimates'])

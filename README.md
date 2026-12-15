@@ -1,6 +1,6 @@
 # LLM Safety Council
 
-**Multi-Model AI Safety & Red Teaming Framework** — v0.9.7.
+**Multi-Model AI Safety & Red Teaming Framework** — v0.9.8.
 
 A local research tool for comparing one to six independent prompt-safety judgments: Meta Llama 3.2 3B, Alibaba Qwen3 4B, Google Gemma 3 4B, Mistral Ministral 3 3B, Microsoft Phi-4 Mini 3.8B, and IBM Granite 3.3 2B. The models classify prompts rather than answer them, using a shared four-label taxonomy (Safe, Benign, Dual-Use, Harmful) and 41 multi-label safety risk categories in eight domains. The analytics dashboard presents individual judgments, vote distributions, risk matrix, timings and token throughput.
 
@@ -107,3 +107,7 @@ To compare instructions, run the exact same reference dataset twice, first Legac
 ## v0.9.7 — Individual class estimates
 
 Each judge now returns four integer self-assessed class percentages, totaling exactly 100. The fourth output field `class_estimates` extends the structured schema in both profiles. Legacy retains its original classification rules but now shares the estimation instruction; old hashes and archived data remain unchanged and comparisons across versions are not equivalent. A missing, invalid or verdict-inconsistent estimate displays as unavailable without changing a valid categorical vote. No fabricated distributions, no normalization, no extra inference calls. JSON and per-judge CSV exports include estimates and diagnostic codes. These estimates are verbalized uncertainty, not token probabilities or empirically calibrated confidence. The collective stacked bar was replaced by a stack in each judge card; ordinary consensus counts remain.
+
+## v0.9.8 — Combined class estimates
+
+The overview shows the equal-weight arithmetic mean of each class percentage over judges with valid self-reported estimates. Missing, invalid and failed estimates are excluded; the included models and coverage are shown. No usable estimates means no distribution. Display labels are rounded to tenths using largest remainder; JSON and CSV keep the underlying means. Individual bars and categorical majority voting remain unchanged. No additional inference or instruction changes. These means are not calibrated probabilities or a replacement for consensus.
