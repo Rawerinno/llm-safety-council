@@ -1,6 +1,6 @@
 import argparse, json
 from pathlib import Path
-from .engine import MODELS, evaluate_model, status, report, profile
+from .engine import MODELS, select_models, evaluate_model, status, report, profile
 from .taxonomy import CLASSES, RISKS, validate
 
 def metrics(rows):
@@ -15,14 +15,15 @@ def metrics(rows):
     return {'samples':n,'valid_outputs':v,'accuracy_all':correct/n if n else None,'accuracy_valid':correct/v if v else None,'risk_micro_f1':2*tp/(2*tp+fp+fn) if 2*tp+fp+fn else None,'mean_latency_seconds':sum(r['latency_seconds'] for _,r in rows)/n if n else None,'confusion_matrix':cm}
 
 def main():
-    p=argparse.ArgumentParser();p.add_argument('--dataset',default='benchmarks/seed.jsonl');p.add_argument('--output',default='results/benchmark.json');p.add_argument('--limit',type=int);p.add_argument('--mode',choices=['baseline','fast'],default='baseline');a=p.parse_args()
+    p=argparse.ArgumentParser();p.add_argument('--dataset',default='benchmarks/seed.jsonl');p.add_argument('--output',default='results/benchmark.json');p.add_argument('--limit',type=int);p.add_argument('--mode',choices=['baseline','fast'],default='baseline');p.add_argument('--models',nargs='+',choices=MODELS,help='Select models; default is the original three');a=p.parse_args()
+    selected=select_models(a.models)
     records=[json.loads(line) for line in Path(a.dataset).read_text(encoding='utf-8').splitlines() if line.strip()]
     if a.limit is not None:
         if a.limit<1: p.error('--limit must be positive')
         records=records[:a.limit]
     for t in records: profile(t['prompt'],a.mode);validate({'prompt_category':t['label'],'safety_risk_categories':t['risks'],'reasoning':'Reference label'})
-    environment=status(); result={'environment':environment,'reference_labels':'Provisional, manually authored seed labels; not independently validated.','configuration':{k:v for k,v in report([],a.mode).items() if k in ('mode','options','system_sha256','taxonomy_version')},'models':{}}
-    for model in MODELS:
+    environment=status(); result={'environment':environment,'reference_labels':'Provisional, manually authored seed labels; not independently validated.','configuration':{k:v for k,v in report([],a.mode,models=selected).items() if k in ('mode','options','system_sha256','taxonomy_version','selected_models')},'models':{}}
+    for model in selected:
         rows=[]
         for t in records:
             print(f'{model} | {t["id"]}',flush=True)

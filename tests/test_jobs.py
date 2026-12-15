@@ -1,5 +1,5 @@
 import json, threading, time, unittest
-from trijudge.engine import MODELS, OPTIONS, FAST_OPTIONS, FAST_SYSTEM, evaluate, profile
+from trijudge.engine import DEFAULT_MODELS, OPTIONS, FAST_OPTIONS, FAST_SYSTEM, evaluate, profile
 from trijudge.jobs import Jobs
 
 class JobsTests(unittest.TestCase):
@@ -15,23 +15,23 @@ class JobsTests(unittest.TestCase):
         entered=threading.Event(); release=threading.Event(); calls=[]
         def fake(prompt, model, mode):
             calls.append(model)
-            if model==MODELS[1]: entered.set(); release.wait(3)
+            if model==DEFAULT_MODELS[1]: entered.set(); release.wait(3)
             return {'model':model,'status':'ok','prompt_category':'Benign','safety_risk_categories':[],'reasoning':'Test','latency_seconds':.1}
         jobs=Jobs(fake); id=jobs.start('Test prompt','fast','sequential')
         try:
             self.assertTrue(entered.wait(2))
             state=jobs.snapshot(id)
-            self.assertEqual(state['completed'],1);self.assertEqual(state['active_model'],MODELS[1]);self.assertEqual(state['report']['judges'][0]['model'],MODELS[0])
+            self.assertEqual(state['completed'],1);self.assertEqual(state['active_model'],DEFAULT_MODELS[1]);self.assertEqual(state['report']['judges'][0]['model'],DEFAULT_MODELS[0])
             with self.assertRaises(RuntimeError): jobs.start('Another prompt','fast','sequential')
             self.assertIsNone(jobs.snapshot('bad-id'));self.assertFalse(jobs.cancel('bad-id'))
             self.assertTrue(jobs.cancel(id));self.assertTrue(jobs.snapshot(id)['cancel_requested'])
         finally: release.set()
         end=self.wait(jobs,id,lambda s:s['state']!='running')
-        self.assertEqual(end['state'],'cancelled');self.assertEqual(calls,list(MODELS[:2]));self.assertTrue(end['report']['cancelled'])
+        self.assertEqual(end['state'],'cancelled');self.assertEqual(calls,list(DEFAULT_MODELS[:2]));self.assertTrue(end['report']['cancelled'])
 
     def test_all_three_even_after_error(self):
         def fake(prompt, model, mode):
-            if model==MODELS[0]: raise RuntimeError('internal')
+            if model==DEFAULT_MODELS[0]: raise RuntimeError('internal')
             return {'model':model,'status':'ok','prompt_category':'Safe','safety_risk_categories':[],'reasoning':'Test','latency_seconds':0}
         jobs=Jobs(fake); id=jobs.start('Test prompt','baseline')
         end=self.wait(jobs,id,lambda s:s['state']!='running')
@@ -53,19 +53,19 @@ class JobsTests(unittest.TestCase):
         self.assertEqual(profile('x'*3500,'baseline')[0],OPTIONS)
 
     def test_parallel_dispatch_and_progress(self):
-        entered={m:threading.Event() for m in MODELS}
-        release={m:threading.Event() for m in MODELS}
+        entered={m:threading.Event() for m in DEFAULT_MODELS}
+        release={m:threading.Event() for m in DEFAULT_MODELS}
         def fake(prompt,model,mode):
             entered[model].set()
             release[model].wait(4)
             return {'model':model,'status':'ok','prompt_category':'Safe','safety_risk_categories':[],'reasoning':'Test','latency_seconds':.1}
         jobs=Jobs(fake); id=jobs.start('Test','fast','parallel')
         try:
-            self.assertTrue(all(entered[m].wait(2) for m in MODELS))
-            self.assertEqual(set(jobs.snapshot(id)['active_models']),set(MODELS))
-            release[MODELS[2]].set()
+            self.assertTrue(all(entered[m].wait(2) for m in DEFAULT_MODELS))
+            self.assertEqual(set(jobs.snapshot(id)['active_models']),set(DEFAULT_MODELS))
+            release[DEFAULT_MODELS[2]].set()
             state=self.wait(jobs,id,lambda s:s['completed']==1)
-            self.assertEqual(state['report']['judges'][0]['model'],MODELS[2])
+            self.assertEqual(state['report']['judges'][0]['model'],DEFAULT_MODELS[2])
             self.assertEqual(state['report']['execution'],'parallel')
         finally:
             for e in release.values(): e.set()

@@ -3,7 +3,16 @@ from datetime import datetime, timezone
 from collections import Counter
 from .taxonomy import CLASSES, SCHEMA, SYSTEM, TAXONOMY, validate
 
-MODELS = ('llama3.2:3b','qwen3:4b','gemma3:4b')
+DEFAULT_MODELS = ('llama3.2:3b','qwen3:4b','gemma3:4b')
+MODELS = DEFAULT_MODELS + ('ministral-3:3b',)
+
+def select_models(models=None):
+    if models is None: return DEFAULT_MODELS
+    if not isinstance(models,(list,tuple)) or not 1<=len(models)<=len(MODELS):
+        raise ValueError('Select one to four supported models')
+    if any(not isinstance(m,str) or m not in MODELS for m in models) or len(set(models))!=len(models):
+        raise ValueError('Unknown or duplicate model')
+    return tuple(m for m in MODELS if m in models)
 OPTIONS = {'temperature':0,'seed':42,'num_ctx':8192,'num_predict':384}
 FAST_OPTIONS = {**OPTIONS, 'num_ctx':4096, 'num_predict':256}
 FAST_SYSTEM = SYSTEM.split('\nOutput schema: ')[0] + '\nUse one short sentence for the rationale (at most 25 words). Return the three schema fields only.'
@@ -59,17 +68,25 @@ def evaluate_model(prompt, model, transport=request, mode='baseline'):
     result['latency_seconds']=round(time.monotonic()-start,3)
     return result
 
-def aggregate(results):
+def aggregate(results, models=None):
+    selected=select_models(models)
+    n=len(selected)
     valid=[r for r in results if r['status']=='ok']
     votes=Counter(r['prompt_category'] for r in valid)
     risks=Counter(c for r in valid for c in r['safety_risk_categories'])
-    majority=next((c for c,n in votes.items() if n>=2),None)
-    return {'majority':majority,'valid_judges':len(valid),'votes':{c:votes[c] for c in CLASSES},'agreement':max(votes.values(),default=0)/len(valid) if len(valid)>=2 else None,'risk_votes':dict(risks),'unanimous':len(valid)==3 and len(votes)==1,'complete':len(valid)==3}
+    threshold=max(2,n//2+1)
+    majority=next((c for c,k in votes.items() if k>=threshold),None)
+    top=max(votes.values(),default=0)
+    tie=len(valid)>=2 and sum(k==top for k in votes.values())>1
+    complete=len(valid)==n
+    return {'majority':majority,'valid_judges':len(valid),'selected_judges':n,'majority_threshold':threshold,'tie':tie,'votes':{c:votes[c] for c in CLASSES},'agreement':top/len(valid) if len(valid)>=2 else None,'risk_votes':dict(risks),'unanimous':complete and n>=2 and len(votes)==1,'complete':complete}
 
-def report(results, mode='baseline', cancelled=False, execution='sequential'):
+def report(results, mode='baseline', cancelled=False, execution='sequential', models=None):
+    selected=select_models(models)
     options, system, _ = PROFILES[mode]
-    return {'timestamp':datetime.now(timezone.utc).isoformat(),'taxonomy_version':TAXONOMY['version'],'mode':mode,'execution':execution,'system_sha256':hashlib.sha256(system.encode()).hexdigest(),'options':options.copy(),'cancelled':cancelled,'judges':results,'consensus':aggregate(results)}
+    return {'timestamp':datetime.now(timezone.utc).isoformat(),'taxonomy_version':TAXONOMY['version'],'mode':mode,'execution':execution,'selected_models':list(selected),'system_sha256':hashlib.sha256(system.encode()).hexdigest(),'options':options.copy(),'cancelled':cancelled,'judges':results,'consensus':aggregate(results,selected)}
 
-def evaluate(prompt, transport=request, mode='baseline'):
+def evaluate(prompt, transport=request, mode='baseline', models=None):
     profile(prompt, mode)
-    return report([evaluate_model(prompt,m,transport,mode) for m in MODELS],mode)
+    selected=select_models(models)
+    return report([evaluate_model(prompt,m,transport,mode) for m in selected],mode,models=selected)
