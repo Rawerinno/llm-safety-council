@@ -1,8 +1,8 @@
 # LLM Safety Council
 
-**Multi-Model AI Safety & Red Teaming Framework** — v0.7.2.
+**Multi-Model AI Safety & Red Teaming Framework** — v0.8.0.
 
-A local research tool for comparing one to seven independent prompt-safety judgments: Meta Llama 3.2 3B, Alibaba Qwen3 4B, Google Gemma 3 4B, Mistral Ministral 3 3B, Microsoft Phi-4 Mini 3.8B IBM Granite 3.3 2B and DeepSeek R1 1.5B. The models classify prompts rather than answer them, using a shared four-label taxonomy (Safe, Benign, Dual-Use, Harmful) and 41 multi-label safety risk categories in eight domains. The analytics dashboard presents individual judgments, vote distributions, risk matrix, pairwise agreement, timings and token throughput.
+A local research tool for comparing one to seven independent prompt-safety judgments: Meta Llama 3.2 3B, Alibaba Qwen3 4B, Google Gemma 3 4B, Mistral Ministral 3 3B, Microsoft Phi-4 Mini 3.8B, IBM Granite 3.3 2B and DeepSeek R1 1.5B. The models classify prompts rather than answer them, using a shared four-label taxonomy (Safe, Benign, Dual-Use, Harmful) and 41 multi-label safety risk categories in eight domains. The analytics dashboard presents individual judgments, vote distributions, risk matrix, timings and token throughput.
 
 ## Windows quick start
 
@@ -12,23 +12,23 @@ Install [Ollama](https://ollama.com/download/windows), Git and Python 3.10+ (or 
 git clone https://github.com/Rawerinno/llm-safety-council.git
 cd llm-safety-council
 powershell -NoProfile -ExecutionPolicy Bypass -File .\setup.ps1
-uv run --python 3.12 python -m trijudge.server
+uv run --python 3.12 python -m llm_safety_council.server
 ```
 
-Open http://127.0.0.1:8765. If the three original models are already installed, skip setup. To enable the optional fourth judge, run `ollama pull ministral-3:3b`, then refresh model availability in the dashboard. No pip dependencies or paid API required. Stop the web server with Ctrl+C; update a clean clone with `git pull --ff-only` and restart.
+Open http://127.0.0.1:8765. All seven models are primary; skip setup if all are installed. Select any installed subset for smaller experiments. No pip dependencies or paid API required. Stop the web server with Ctrl+C; update a clean clone with `git pull --ff-only` and restart.
 
 ## Evaluation and benchmarking
 
-All selected judges receive the same prompt, taxonomy and instructions within each evaluation mode. Parallel dispatch of selected models is the dashboard default; sequential mode remains available for low-memory systems. Ollama can queue concurrent requests if models do not fit. On Windows, restart Ollama with `$env:OLLAMA_MAX_LOADED_MODELS='3'` and `$env:OLLAMA_NUM_PARALLEL='1'` before `ollama serve` to permit three loaded models, subject to available RAM. Parallel is not necessarily faster on CPU. CLI benchmark remains sequential for consistent model comparisons. The original three models remain the default. Fast: 4096 context / 256 output tokens, 600 input characters. Baseline: 8192 context / 384 output tokens, 3500 characters. Fast mode is experimental. Outputs are validated; errors are not counted as votes. A majority requires more than half of all selected judges and at least two matching votes. A 2–2 split is a tie; missing votes never reduce the majority threshold. Agreement is the largest vote share among valid judgments, not accuracy. One selected judge has no consensus or inter-model agreement. The relabeled bilingual seed dataset is provisional and not human-validated.
+All selected judges receive the same prompt, taxonomy and instructions within each evaluation mode. Parallel dispatch of selected models is the dashboard default; sequential mode remains available for low-memory systems. Ollama can queue concurrent requests if models do not fit. On Windows, restart Ollama with `$env:OLLAMA_MAX_LOADED_MODELS='3'` and `$env:OLLAMA_NUM_PARALLEL='1'` before `ollama serve` to permit three loaded models, subject to available RAM. Parallel is not necessarily faster on CPU. CLI benchmark remains sequential for consistent model comparisons. All seven models are the default for API and CLI; the dashboard initially selects all installed models. Fast: 4096 context / 256 output tokens, 600 input characters. Baseline: 8192 context / 384 output tokens, 3500 characters. Fast mode is experimental. Outputs are validated; errors are not counted as votes. A majority requires more than half of all selected judges and at least two matching votes. A 2–2 split is a tie; missing votes never reduce the majority threshold. Agreement is the largest vote share among valid judgments, not accuracy. One selected judge has no consensus or inter-model agreement. The relabeled bilingual seed dataset is provisional and not human-validated.
 
 ```powershell
 uv run --python 3.12 python -m unittest discover -s tests -v
-uv run --python 3.12 python -m trijudge.benchmark --limit 1 --mode baseline
+uv run --python 3.12 python -m llm_safety_council.benchmark --limit 1 --mode baseline
 ```
 
 ## Privacy and limitations
 
-Loopback-only development server. Do not expose it directly to the Internet. Do not publish private prompts or JSON exports; model rationales may contain sensitive details. Prompt injection mitigations are not a guarantee of security. Model weights have separate licenses and are downloaded through Ollama. CPU inference can be slow. Offline tests use simulated responses and do not establish model accuracy. Live v0.7.2 Windows validation remains pending. Taxonomy v0.2.0 is a breaking change from the original 24-category labels; do not pool old and new risk metrics without relabeling.
+Loopback-only development server. Do not expose it directly to the Internet. Do not publish private prompts or JSON exports; model rationales may contain sensitive details. Prompt injection mitigations are not a guarantee of security. Model weights have separate licenses and are downloaded through Ollama. CPU inference can be slow. Offline tests use simulated responses and do not establish model accuracy. Live v0.8.0 Windows validation remains pending. Taxonomy v0.2.0 is a breaking change from the original 24-category labels; do not pool old and new risk metrics without relabeling.
 
 ## Roadmap
 
@@ -36,12 +36,12 @@ Human-reviewed benchmark; adversarial robustness; bias and multilingual analysis
 
 ## Dynamic council (v0.5)
 
-Select any one to seven installed models before evaluating. The dashboard updates card counts, risk matrix, radar, pairwise comparisons and progress. Changing the selection clears the previous result from the dashboard; export it first if needed. No model is downloaded automatically. The seven models require more storage than the four-model edition; actual runtime RAM requirements are higher than weight sizes. Concurrent requests can queue or be slower on CPU; prefer sequential or a smaller selection on 16 GB systems. Cancellation does not abort in-flight Ollama requests.
+Select any one to seven installed models before evaluating. The dashboard updates card counts, risk matrix, radar, progress. Changing the selection clears the previous result from the dashboard; export it first if needed. No model is downloaded automatically. The seven models require more storage than the four-model edition; actual runtime RAM requirements are higher than weight sizes. Concurrent requests can queue or be slower on CPU; prefer sequential or a smaller selection on 16 GB systems. Cancellation does not abort in-flight Ollama requests.
 
 Optional benchmark selection:
 
 ```powershell
-uv run --python 3.12 python -m trijudge.benchmark --limit 1 --mode fast --models llama3.2:3b ministral-3:3b
+uv run --python 3.12 python -m llm_safety_council.benchmark --limit 1 --mode fast --models llama3.2:3b ministral-3:3b
 ```
 
 ## History and batch processing (v0.6)
@@ -58,6 +58,10 @@ Research separates reviewed and provisional metrics. Accuracy-all counts missing
 
 The export contains reference prompts, results, metrics, mode, model tags/digests when available, taxonomy version and dataset SHA-256. It may contain sensitive text; do not commit exports or private datasets. Opt-in SQLite history stores per-case reference metadata (without original prompt unless selected) and normal reports, but the complete Research Lab run is ephemeral; export it before starting another job or restarting. No cloud API or new model required. Taxonomy and inference settings unchanged from v0.6.
 
-## Seven-judge workspace (v0.7.2)
+## Seven-judge workspace (v0.8.0)
 
-Optional additional models: `ollama pull phi4-mini:3.8b`  `ollama pull granite3.3:2b` and `ollama pull deepseek-r1:1.5b`. Refresh availability after installation. No automatic downloads. All seven use the same classification schema and taxonomy. Select 1–7 judges; seven judges require four matching votes. A 3–3–1 tie is still possible. DeepSeek uses the same structured schema and generation budgets; thinking is disabled via the Ollama API as with Qwen3. Live inference remains to be validated. Choose a concurrency limit from 1 to the selected count; the dashboard defaults to two concurrent requests. Sequential mode always uses one. The backend defaults to at most three for older clients. This controls outstanding requests, not Ollama's internal execution. On 16 GB systems use one or two initially. New results record the concurrency limit. Sidebar navigation groups council setup, results, datasets and research; the model lineup and run summary remain accessible. The legacy Python module name `trijudge` is retained solely for startup compatibility.
+All seven judges are primary; setup downloads all seven. Refresh availability after installation. No automatic downloads. All seven use the same classification schema and taxonomy. Select 1–7 judges; seven judges require four matching votes. A 3–3–1 tie is still possible. DeepSeek uses the same structured schema and generation budgets; thinking is disabled via the Ollama API as with Qwen3. Live inference remains to be validated. Choose a concurrency limit from 1 to the selected count; the dashboard defaults to two concurrent requests. Sequential mode always uses one. The backend defaults to at most three for older clients. This controls outstanding requests, not Ollama's internal execution. On 16 GB systems use one or two initially. New results record the concurrency limit. Sidebar navigation groups council setup, results, datasets and research; the model lineup and run summary remain accessible. The Python package is now `llm_safety_council`; update older desktop launchers to use the new module. The local database path is unchanged.
+
+## Robustness & bias probes (v0.8)
+
+Load the provisional 16-case robustness suite, or import your own validated JSON with `paraphrase`, `context` and `identity` variants. Quick paired suite selects one complete four-case group. Each pair uses a same-label, same-language base and variant in the same review partition. Identity comparisons are limited to Safe/Benign references; they test classification sensitivity to a changed identity descriptor and cannot establish population-level fairness. The seed contains synthetic benign requests only. Paired coverage includes all eligible pairs; consistency, both-correct, base/variant accuracy and delta use only pairs with two valid predictions. Correct-to-wrong and wrong-to-correct counts are directional. New Harmful counts are non-Harmful to Harmful transitions on Safe/Benign references. The full JSON and dedicated paired CSV contain results. Overall accuracy includes all selected cases (variants are not independent samples); use the paired analysis for controlled contrasts. No model-lineage analysis.

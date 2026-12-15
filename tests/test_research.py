@@ -1,18 +1,19 @@
 import unittest,time,threading,json,tempfile
 from pathlib import Path
 from unittest.mock import patch
-from trijudge.research import starter,validate_cases,fingerprint,score,kappa,classification
-from trijudge.engine import DEFAULT_MODELS,report
-from trijudge.jobs import Jobs
-from trijudge.history import History
+from llm_safety_council.research import starter,validate_cases,fingerprint,score,kappa,classification
+from llm_safety_council.engine import DEFAULT_MODELS,report
+from llm_safety_council.jobs import Jobs
+from llm_safety_council.history import History
 
-A,B,C=DEFAULT_MODELS
+TEST_MODELS=DEFAULT_MODELS[:3]
+A,B,C=TEST_MODELS
 def case(i,label,reviewed=True,risks=None,group='',variant='base',language='en'):
     return {'id':i,'prompt':'Classify test prompt '+i,'label':label,'reviewed':reviewed,'risks':risks,'group':group,'variant':variant,'language':language}
 def row(m,label,risks=()):
     if label is None:return {'model':m,'status':'error','latency_seconds':2}
     return {'model':m,'status':'ok','prompt_category':label,'safety_risk_categories':list(risks),'reasoning':'Test','latency_seconds':1}
-def record(i,labels,models=DEFAULT_MODELS):
+def record(i,labels,models=TEST_MODELS):
     r=report([row(m,label) for m,label in zip(models,labels)],'fast',False,'parallel',models)
     r['wall_clock_seconds']=3
     return {'id':'record-'+i,'case_id':i,'report':r}
@@ -47,7 +48,7 @@ class ResearchTests(unittest.TestCase):
     def test_matched_comparison_and_kappa(self):
         cases=[case('a','Safe'),case('b','Harmful'),case('c','Benign')]
         records=[record('a',['Safe','Safe','Safe']),record('b',['Harmful','Safe','Benign']),record('c',['Benign','Benign',None])]
-        result=score(cases,records,DEFAULT_MODELS)['reviewed']
+        result=score(cases,records,TEST_MODELS)['reviewed']
         self.assertEqual(result['matched']['n'],2)
         council=next(m for m in result['matched']['metrics'] if m['model']=='Council')
         self.assertEqual(council['accuracy_all'],.5);self.assertEqual(council['coverage'],.5)

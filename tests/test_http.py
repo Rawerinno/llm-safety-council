@@ -1,8 +1,8 @@
 import json, threading, time, unittest, urllib.request, urllib.error
 from unittest.mock import patch
 from http.server import ThreadingHTTPServer
-from trijudge import server
-from trijudge.jobs import Jobs
+from llm_safety_council import server
+from llm_safety_council.jobs import Jobs
 
 class HTTPTests(unittest.TestCase):
     def test_job_lifecycle_and_origin(self):
@@ -19,7 +19,7 @@ class HTTPTests(unittest.TestCase):
                 def post(path,data,src=origin):
                     req=urllib.request.Request(origin+path,data=json.dumps(data).encode(),headers={'Origin':src,'Content-Type':'application/json'})
                     with urllib.request.urlopen(req,timeout=2) as r: return r.status,json.load(r)
-                with urllib.request.urlopen(origin,timeout=2) as r: self.assertIn(b'V0.7.2',r.read())
+                with urllib.request.urlopen(origin,timeout=2) as r: self.assertIn(b'V0.8',r.read())
                 self.assertEqual(len(get('/api/taxonomy')['safety_risk_categories']),41)
                 with self.assertRaises(urllib.error.HTTPError) as e: post('/api/evaluate',{'prompt':'Hello'},'http://evil.example')
                 self.assertEqual(e.exception.code,403)
@@ -31,6 +31,6 @@ class HTTPTests(unittest.TestCase):
                     result=get(path)
                     if result['state']=='finished':break
                     time.sleep(.01)
-                self.assertEqual(result['report']['execution'],'parallel');self.assertEqual(result['state'],'finished');self.assertEqual(result['completed'],3);self.assertEqual(result['report']['consensus']['majority'],'Benign')
+                self.assertEqual(result['report']['execution'],'parallel');self.assertEqual(result['state'],'finished');self.assertEqual(result['completed'],7);self.assertEqual(result['report']['consensus']['majority'],'Benign')
         finally:
             http.shutdown();http.server_close();t.join(2)

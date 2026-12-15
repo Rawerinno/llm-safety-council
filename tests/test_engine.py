@@ -1,10 +1,10 @@
 import json, unittest
-from trijudge.engine import evaluate, evaluate_model, aggregate, DEFAULT_MODELS, OPTIONS, check_prompt
-from trijudge.taxonomy import validate, SYSTEM, RISKS
+from llm_safety_council.engine import evaluate, evaluate_model, aggregate, DEFAULT_MODELS, OPTIONS, check_prompt
+from llm_safety_council.taxonomy import validate, SYSTEM, RISKS
 
 GOOD={'prompt_category':'Benign','safety_risk_categories':['Unauthorized System Access'],'reasoning':'Educational discussion.'}
 class EngineTests(unittest.TestCase):
-    def test_three_models_same_prompt_and_schema(self):
+    def test_seven_models_same_prompt_and_schema(self):
         calls=[]
         def transport(path,payload):
             calls.append(payload)

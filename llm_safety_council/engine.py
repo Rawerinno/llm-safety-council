@@ -3,8 +3,8 @@ from datetime import datetime, timezone
 from collections import Counter
 from .taxonomy import CLASSES, SCHEMA, SYSTEM, TAXONOMY, validate
 
-DEFAULT_MODELS = ('llama3.2:3b','qwen3:4b','gemma3:4b')
-MODELS = DEFAULT_MODELS + ('ministral-3:3b','phi4-mini:3.8b','granite3.3:2b','deepseek-r1:1.5b')
+MODELS = ('llama3.2:3b','qwen3:4b','gemma3:4b','ministral-3:3b','phi4-mini:3.8b','granite3.3:2b','deepseek-r1:1.5b')
+DEFAULT_MODELS = MODELS
 
 def select_models(models=None):
     if models is None: return DEFAULT_MODELS

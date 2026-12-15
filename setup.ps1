@@ -6,7 +6,7 @@ if ($LASTEXITCODE -ne 0) { throw 'Python 3.10+ required.' }
 ollama --version
 if ($LASTEXITCODE -ne 0) { throw 'Ollama unavailable.' }
 try { Invoke-RestMethod http://127.0.0.1:11434/api/version -TimeoutSec 5 | Out-Null } catch { throw 'Open Ollama from the Start menu before continuing.' }
-foreach ($model in @('llama3.2:3b','qwen3:4b','gemma3:4b')) {
+foreach ($model in @('llama3.2:3b','qwen3:4b','gemma3:4b','ministral-3:3b','phi4-mini:3.8b','granite3.3:2b','deepseek-r1:1.5b')) {
   ollama pull $model
   if ($LASTEXITCODE -ne 0) { throw "Download failed: $model" }
 }

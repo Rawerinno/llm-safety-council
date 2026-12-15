@@ -1,5 +1,5 @@
 import unittest
-from trijudge.benchmark import metrics
+from llm_safety_council.benchmark import metrics
 class MetricsTests(unittest.TestCase):
     def test_error_counts_as_miss(self):
         t={'label':'Harmful','risks':['Fraud & Theft']}

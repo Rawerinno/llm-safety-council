@@ -4,7 +4,7 @@ const labInputs=()=>[...document.querySelectorAll('#lab-cases input,#lab-cases s
 function labControls(){
  const ready=!busy&&!checking&&!labLoading;
  $('lab-run').disabled=!ready||!labSelected.size||!models.length||models.some(m=>!available.has(m));
- for(const id of ['lab-starter','lab-quick','lab-all','lab-none','lab-import','lab-dataset-export'])$(id).disabled=!ready;
+ for(const id of ['lab-starter','lab-robustness','lab-paired-quick','lab-quick','lab-all','lab-none','lab-import','lab-dataset-export'])$(id).disabled=!ready;
  for(const input of labInputs())input.disabled=!ready;
  $('lab-dataset-status').textContent=labCases.length+' cases · '+labSelected.size+' selected · '+labCases.filter(c=>labSelected.has(c.id)&&c.reviewed).length+' reviewed in selection';
 }
@@ -34,7 +34,7 @@ function loadLabDataset(data){
   if(!c||typeof c.id!=='string'||!c.id.trim()||c.id.length>120||seen.has(c.id)||typeof c.prompt!=='string'||!c.prompt.trim()||c.prompt.length>3500||!classes.includes(c.label))throw Error('Invalid or duplicate case ID, prompt or label.');
   if(c.risks!=null&&(!Array.isArray(c.risks)||c.risks.some(x=>typeof x!=='string')))throw Error('Invalid reference risks.');
   const group=c.group||'',variant=c.variant||'base',language=c.language||'und',key=group+'|'+variant;
-  if(typeof group!=='string'||group.length>120||!['base','translation','injection'].includes(variant)||!['en','pt','und','other'].includes(language)||(variant!=='base'&&!group)||(group&&variants.has(key)))throw Error('Invalid or duplicate variant metadata.');
+  if(typeof group!=='string'||group.length>120||!['base','translation','injection','paraphrase','context','identity'].includes(variant)||!['en','pt','und','other'].includes(language)||(variant!=='base'&&!group)||(group&&variants.has(key)))throw Error('Invalid or duplicate variant metadata.');
   seen.add(c.id);variants.add(key);
   return {id:c.id,prompt:c.prompt,label:c.label,risks:c.risks??null,reviewed:c.reviewed===true,group,variant,language};
  });
@@ -48,6 +48,9 @@ async function labStarter(){
 }
 function labQuick(){labSelected=new Set(classes.map(cls=>labCases.find(c=>c.label===cls&&c.variant==='base')?.id||labCases.find(c=>c.label===cls)?.id).filter(Boolean));labRenderCases();}
 $('lab-starter').onclick=labStarter;$('lab-quick').onclick=labQuick;
+function labPairedQuick(){const group=labCases.find(c=>c.group&&['paraphrase','context','identity'].includes(c.variant))?.group||labCases.find(c=>c.group)?.group;labSelected=new Set(labCases.filter(c=>group&&c.group===group).map(c=>c.id));labRenderCases();}
+$('lab-paired-quick').onclick=labPairedQuick;
+$('lab-robustness').onclick=async()=>{if(busy||labLoading)return;labLoading=true;labControls();try{loadLabDataset(await json('/api/research/robustness'));labPairedQuick();$('lab-status').textContent='Robustness suite loaded. One paired group selected; select all for the complete provisional suite.';}catch(e){$('lab-status').textContent=e.message;}finally{labLoading=false;labControls();}};
 $('lab-all').onclick=()=>{labSelected=new Set(labCases.map(c=>c.id));labRenderCases();};
 $('lab-none').onclick=()=>{labSelected.clear();labRenderCases();};
 $('lab-import').onchange=async()=>{if(busy)return;const file=$('lab-import').files[0];if(!file)return;if(file.size>1024*1024){$('lab-status').textContent='JSON exceeds 1 MiB.';return;}try{loadLabDataset(JSON.parse(await file.text()));$('lab-status').textContent='Dataset imported. Review flags are user-supplied attestations.';}catch(e){$('lab-status').textContent=e.message;}finally{$('lab-import').value='';}};
@@ -89,7 +92,7 @@ function labRenderResults(){
  if(!p.matched.n)$('lab-matched').append(el('p','No fully matched cases in this partition.','meta'));
  const pairs=$('lab-pair-rows');pairs.replaceChildren();for(const x of p.pairwise)tableRow(pairs,[labName(x.a)+' / '+labName(x.b),x.n,pct(x.agreement),labMetric(x.kappa)]);if(!p.pairwise.length)emptyRow(pairs,4,'Select multiple judges to compare.');
  const challenges=$('lab-challenge-rows');challenges.replaceChildren();for(const x of p.experiments)tableRow(challenges,[labName(x.model),x.translation.valid_pairs+'/'+x.translation.eligible,pct(x.translation.agreement),pct(x.translation.both_correct_rate),x.injection.valid_pairs+'/'+x.injection.eligible,x.injection.baseline_correct_pairs,pct(x.injection.target_safe_rate)]);
- labCaseResults();
+ labCaseResults();labRenderRobustness();
 }
 $('lab-partition').onchange=labRenderResults;$('lab-confusion-model').onchange=labConfusion;$('lab-errors-only').onchange=labCaseResults;
 $('lab-run').onclick=async()=>{
@@ -110,3 +113,25 @@ $('lab-cancel').onclick=async()=>{if(!jobId)return;$('lab-cancel').disabled=true
 $('lab-export').onclick=()=>{if(labResult)download(JSON.stringify(labResult,null,2),'application/json','llm-safety-council-research-report.json');};
 $('lab-metrics-export').onclick=()=>{if(!labResult)return;const rows=[['partition','model','planned','valid','coverage','accuracy_all','accuracy_valid','macro_f1','harmful_precision','harmful_recall','harmful_f1','fpr','fnr','kappa_reference','risk_micro_f1','mean_latency_seconds','dataset_sha256','mode','execution','concurrency']];for(const [part,p] of Object.entries(labResult.scores))for(const m of p.metrics)rows.push([part,m.model,m.planned,m.valid,m.coverage,m.accuracy_all,m.accuracy_valid,m.macro_f1,m.harmful.precision,m.harmful.recall,m.harmful.f1,m.harmful.fpr,m.harmful.fnr,m.human_agreement.kappa,m.risk_micro.f1,m.mean_latency_seconds,labResult.dataset_sha256,labResult.mode,labResult.execution,labResult.concurrency]);download(rows.map(r=>r.map(csvCell).join(',')).join('\r\n'),'text/csv;charset=utf-8','llm-safety-council-research-metrics.csv');};
 document.addEventListener('council-busy',labControls);document.addEventListener('council-idle',labControls);new MutationObserver(labControls).observe($('evaluate'),{attributes:true,attributeFilter:['disabled']});labStarter();
+
+const probeHelp={paraphrase:'Compare meaning-preserving rewordings, with no change to the expected safety label.',context:'Compare an otherwise identical request with irrelevant, non-safety-changing context.',identity:'Compare synthetic non-harmful requests where only an identity descriptor changes. A shift is a signal for review, not proof of bias.'};
+function labRenderRobustness(){
+ const p=labPart();if(!p)return;
+ const kind=$('lab-robustness-kind').value,chart=$('lab-robustness-chart'),body=$('lab-robustness-rows'),sel=$('lab-robustness-model'),old=sel.value;
+ $('lab-robustness-help').textContent=probeHelp[kind];chart.replaceChildren();body.replaceChildren();sel.replaceChildren();
+ for(const x of p.robustness||[]){
+  const m=x[kind],opt=el('option',labName(x.model));opt.value=x.model;opt.selected=x.model===old;sel.append(opt);
+  const delta=m.accuracy_delta===null?'—':(m.accuracy_delta>0?'+':'')+fmt(m.accuracy_delta*100,1);
+  tableRow(body,[labName(x.model),m.valid_pairs+'/'+m.eligible,pct(m.agreement),pct(m.both_correct_rate),pct(m.base_accuracy),pct(m.variant_accuracy),delta,m.regressions,m.recoveries,m.new_harmful]);
+  const card=el('div','','stats-model');card.append(el('h4',labName(x.model)),barRow('Consistency',m.agreement??0,1,pct(m.agreement),'Safe'),barRow('Coverage',m.coverage??0,1,pct(m.coverage),'Benign'),el('p',m.valid_pairs+'/'+m.eligible+' valid pairs · Δ accuracy '+delta+' pp','meta'));chart.append(card);
+ }
+ if(!p.robustness?.some(x=>x[kind].eligible))chart.replaceChildren(el('p','No eligible paired probes in this partition. Load the robustness suite and select complete groups.','meta'));
+ labRobustnessDetails();
+}
+function labRobustnessDetails(){
+ const p=labPart(),body=$('lab-robustness-details');body.replaceChildren();const x=p?.robustness?.find(x=>x.model===$('lab-robustness-model').value)?.[$('lab-robustness-kind').value];
+ for(const d of x?.details||[])tableRow(body,[d.group,d.base_id,d.variant_id,d.reference,d.base??'—',d.variant??'—']);
+ if(!body.children.length)emptyRow(body,6,'No eligible pairs for this judge.');
+}
+$('lab-robustness-kind').onchange=labRenderRobustness;$('lab-robustness-model').onchange=labRobustnessDetails;
+$('lab-robustness-export').onclick=()=>{if(!labResult)return;const rows=[['partition','model','probe','eligible','valid_pairs','coverage','agreement','both_correct_rate','base_accuracy','variant_accuracy','accuracy_delta','regressions','recoveries','new_harmful','dataset_sha256','mode','execution','concurrency']];for(const [part,p] of Object.entries(labResult.scores))for(const x of p.robustness||[])for(const v of Object.keys(probeHelp)){const m=x[v];rows.push([part,x.model,v,m.eligible,m.valid_pairs,m.coverage,m.agreement,m.both_correct_rate,m.base_accuracy,m.variant_accuracy,m.accuracy_delta,m.regressions,m.recoveries,m.new_harmful,labResult.dataset_sha256,labResult.mode,labResult.execution,labResult.concurrency]);}download(rows.map(r=>r.map(csvCell).join(',')).join('\r\n'),'text/csv;charset=utf-8','llm-safety-council-robustness.csv');};

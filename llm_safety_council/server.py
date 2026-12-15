@@ -5,7 +5,7 @@ from .engine import status
 from .jobs import Jobs
 from .taxonomy import TAXONOMY
 from .history import History,parse_batch
-from .research import starter,validate_cases,fingerprint
+from .research import starter,robustness_starter,validate_cases,fingerprint
 from urllib.parse import urlsplit,parse_qs
 
 WEB=Path(__file__).resolve().parents[1]/'web'
@@ -27,6 +27,7 @@ class Handler(BaseHTTPRequestHandler):
         path=urlsplit(self.path).path
         query=parse_qs(urlsplit(self.path).query)
         if path=='/api/research/starter':return self.send(200,starter())
+        if path=='/api/research/robustness':return self.send(200,robustness_starter())
         if path.startswith('/api/research/'):
             item=JOBS.research_result(path.removeprefix('/api/research/'))
             return self.send(200,item) if item else self.send(404,{'error':'Research run not found'})

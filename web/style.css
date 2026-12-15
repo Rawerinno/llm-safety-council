@@ -21,3 +21,5 @@
 
 /* DeepSeek judge */
 :root{--deepseek:#65b8fa}.judge-header.m7,.legend.m7{color:var(--deepseek)}.chart-row progress.m7{accent-color:var(--deepseek)}.radar-series.m7{stroke:var(--deepseek);fill:var(--deepseek)}.radar-dot.m7,.efficiency-point.m7{fill:var(--deepseek)}
+
+.robustness-zone{border:1px solid #417d78;border-radius:12px;padding:16px;margin-top:24px;background:#10212d}.robustness-zone .sectionhead h3{margin:4px 0}.robustness-zone .stats-model .chart-row{grid-template-columns:90px minmax(0,1fr) 48px}.robustness-zone .actions{margin-top:16px}.robustness-zone .table-scroll{margin:12px 0}

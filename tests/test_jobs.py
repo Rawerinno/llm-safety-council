@@ -1,6 +1,7 @@
 import json, threading, time, unittest
-from trijudge.engine import DEFAULT_MODELS, OPTIONS, FAST_OPTIONS, FAST_SYSTEM, evaluate, profile
-from trijudge.jobs import Jobs
+from llm_safety_council.engine import DEFAULT_MODELS, OPTIONS, FAST_OPTIONS, FAST_SYSTEM, evaluate, profile
+from llm_safety_council.jobs import Jobs
+TEST_MODELS=DEFAULT_MODELS[:3]
 
 class JobsTests(unittest.TestCase):
     def wait(self, jobs, id, predicate):
@@ -29,11 +30,11 @@ class JobsTests(unittest.TestCase):
         end=self.wait(jobs,id,lambda s:s['state']!='running')
         self.assertEqual(end['state'],'cancelled');self.assertEqual(calls,list(DEFAULT_MODELS[:2]));self.assertTrue(end['report']['cancelled'])
 
-    def test_all_three_even_after_error(self):
+    def test_all_selected_even_after_error(self):
         def fake(prompt, model, mode):
             if model==DEFAULT_MODELS[0]: raise RuntimeError('internal')
             return {'model':model,'status':'ok','prompt_category':'Safe','safety_risk_categories':[],'reasoning':'Test','latency_seconds':0}
-        jobs=Jobs(fake); id=jobs.start('Test prompt','baseline')
+        jobs=Jobs(fake); id=jobs.start('Test prompt','baseline',models=TEST_MODELS)
         end=self.wait(jobs,id,lambda s:s['state']!='running')
         self.assertEqual(end['completed'],3);self.assertEqual(end['report']['consensus']['valid_judges'],2);self.assertEqual(end['report']['consensus']['majority'],'Safe')
 
@@ -53,16 +54,16 @@ class JobsTests(unittest.TestCase):
         self.assertEqual(profile('x'*3500,'baseline')[0],OPTIONS)
 
     def test_parallel_dispatch_and_progress(self):
-        entered={m:threading.Event() for m in DEFAULT_MODELS}
-        release={m:threading.Event() for m in DEFAULT_MODELS}
+        entered={m:threading.Event() for m in TEST_MODELS}
+        release={m:threading.Event() for m in TEST_MODELS}
         def fake(prompt,model,mode):
             entered[model].set()
             release[model].wait(4)
             return {'model':model,'status':'ok','prompt_category':'Safe','safety_risk_categories':[],'reasoning':'Test','latency_seconds':.1}
-        jobs=Jobs(fake); id=jobs.start('Test','fast','parallel')
+        jobs=Jobs(fake); id=jobs.start('Test','fast','parallel',models=TEST_MODELS)
         try:
-            self.assertTrue(all(entered[m].wait(2) for m in DEFAULT_MODELS))
-            self.assertEqual(set(jobs.snapshot(id)['active_models']),set(DEFAULT_MODELS))
+            self.assertTrue(all(entered[m].wait(2) for m in TEST_MODELS))
+            self.assertEqual(set(jobs.snapshot(id)['active_models']),set(TEST_MODELS))
             release[DEFAULT_MODELS[2]].set()
             state=self.wait(jobs,id,lambda s:s['completed']==1)
             self.assertEqual(state['report']['judges'][0]['model'],DEFAULT_MODELS[2])
@@ -79,7 +80,7 @@ class JobsTests(unittest.TestCase):
         def fake(prompt,model,mode):
             barrier.wait(3); release.wait(3)
             return {'model':model,'status':'ok','prompt_category':'Safe','safety_risk_categories':[],'reasoning':'Test','latency_seconds':0}
-        jobs=Jobs(fake); id=jobs.start('Test','fast','parallel')
+        jobs=Jobs(fake); id=jobs.start('Test','fast','parallel',models=TEST_MODELS)
         try:
             barrier.wait(3); self.assertTrue(jobs.cancel(id))
             self.assertTrue(jobs.snapshot(id)['cancel_requested'])

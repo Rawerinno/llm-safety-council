@@ -1,6 +1,6 @@
 import unittest,json
 from pathlib import Path
-from trijudge.taxonomy import TAXONOMY,RISKS,SYSTEM,validate
+from llm_safety_council.taxonomy import TAXONOMY,RISKS,SYSTEM,validate
 
 class TaxonomyTests(unittest.TestCase):
     def test_structure_and_unique_ids(self):

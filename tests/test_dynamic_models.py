@@ -1,6 +1,6 @@
 import unittest, threading, time, json
-from trijudge.engine import MODELS, DEFAULT_MODELS, select_models, aggregate, evaluate, status
-from trijudge.jobs import Jobs
+from llm_safety_council.engine import MODELS, DEFAULT_MODELS, select_models, aggregate, evaluate, status
+from llm_safety_council.jobs import Jobs
 
 def row(label,model=None):
     return {'model':model,'status':'ok','prompt_category':label,'safety_risk_categories':[],'reasoning':'Test','latency_seconds':0}
@@ -101,8 +101,8 @@ class DynamicModelTests(unittest.TestCase):
             with self.assertRaises(ValueError):jobs.start('Test','fast','parallel',list(MODELS),concurrency=invalid)
 
     def test_deepseek_adapter_and_seven_vote_consensus(self):
-        from trijudge.engine import FAST_SYSTEM, FAST_OPTIONS, evaluate_model
-        from trijudge.taxonomy import SCHEMA
+        from llm_safety_council.engine import FAST_SYSTEM, FAST_OPTIONS, evaluate_model
+        from llm_safety_council.taxonomy import SCHEMA
         self.assertEqual(MODELS[-1],'deepseek-r1:1.5b')
         self.assertEqual(select_models(list(reversed(MODELS))),MODELS)
         a,b,c=row('Safe'),row('Harmful'),row('Benign')

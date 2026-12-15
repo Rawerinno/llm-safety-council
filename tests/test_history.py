@@ -1,8 +1,8 @@
 import tempfile,unittest,time,threading
 from pathlib import Path
-from trijudge.history import History,parse_batch,summarize
-from trijudge.engine import report,DEFAULT_MODELS
-from trijudge.jobs import Jobs
+from llm_safety_council.history import History,parse_batch,summarize
+from llm_safety_council.engine import report,DEFAULT_MODELS
+from llm_safety_council.jobs import Jobs
 
 def fake(prompt,model,mode):
     return {'model':model,'status':'ok','prompt_category':'Benign' if prompt=='second' else 'Safe','safety_risk_categories':[],'reasoning':'Test','latency_seconds':.1}

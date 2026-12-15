@@ -6,10 +6,10 @@ from pathlib import Path
 from http.server import ThreadingHTTPServer
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
-from trijudge import server
-from trijudge.engine import MODELS
-from trijudge.history import History
-from trijudge.jobs import Jobs
+from llm_safety_council import server
+from llm_safety_council.engine import MODELS
+from llm_safety_council.history import History
+from llm_safety_council.jobs import Jobs
 
 def mock_evaluator(prompt,model,mode):
     time.sleep(.025)
