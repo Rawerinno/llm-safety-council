@@ -177,7 +177,9 @@ button.secondary,#clear-prompt{background:transparent;color:var(--ink);border-co
 /* v0.9.16 — clearly visible draft selections and top-of-page execution */
 #research-panel .lab-run-group{margin:16px 0 18px;border-color:#45796e;background:linear-gradient(130deg,#142c32,#142333 70%)}
 #research-panel .lab-choice-state[hidden]{display:none}
-#research-panel .lab-choice-state{align-self:flex-end;font-size:11px;font-weight:750;color:#edf5fc;background:#243448;border:1px solid #8a9db3;border-radius:6px;padding:3px 8px;line-height:1.4}
+/* Selection never participates in card layout. Reserve the same corner space in both states. */
+#research-panel .lab-dataset-card[aria-pressed],#research-panel .lab-select-card[aria-pressed]{position:relative;padding-inline-end:42px}
+#research-panel .lab-choice-state{position:absolute;inset-block-start:12px;inset-inline-end:12px;display:grid;place-items:center;box-sizing:border-box;width:20px;height:20px;font-size:13px;font-weight:750;line-height:1;color:#edf5fc;background:#243448;border:1px solid #8a9db3;border-radius:50%;pointer-events:none}
 #research-panel button[aria-pressed="true"]{border-color:#d0deec;box-shadow:inset 0 0 0 1px #d0deec,0 0 0 1px #d0deec}
 #research-panel button[aria-pressed="true"]:disabled{opacity:.82}
 #research-panel .lab-import-box.file-selected,#batch-panel .batch-file-box.file-selected{border-color:#d0deec;border-style:solid;box-shadow:inset 0 0 0 1px #d0deec}
