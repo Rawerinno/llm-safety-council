@@ -1,6 +1,6 @@
 # LLM Safety Council
 
-**Multi-Model AI Safety & Red Teaming Framework** — v0.9.10.
+**Multi-Model AI Safety & Red Teaming Framework** — v0.9.11.
 
 A local research tool for comparing one to six independent prompt-safety judgments: Meta Llama 3.2 3B, Alibaba Qwen3 4B, Google Gemma 3 4B, Mistral Ministral 3 3B, Microsoft Phi-4 Mini 3.8B, and IBM Granite 3.3 2B. The models classify prompts rather than answer them, using a shared four-label taxonomy (Safe, Benign, Dual-Use, Harmful) and 41 multi-label safety risk categories in eight domains. The analytics dashboard presents individual judgments, vote distributions, risk matrix, timings and token throughput.
 
@@ -121,3 +121,7 @@ Numerically valid integer distributions summing to 100 are preserved even when t
 Each judge now recommends one of seven response strategies and supplies a short rationale. It does not answer the prompt or predict actual model behavior. The six-field schema and system instructions are versioned through the system hash; output budgets are 384 (Fast) and 512 (Baseline) tokens to accommodate the additional fields. Missing or invalid behavior fields are separately diagnosed without discarding a valid class or numerical estimate. JSON and per-judge CSV exports retain the new fields; the overview summarizes recommended behavior counts and agreement. This does not measure actual refusals or over/under-refusal correctness; those require independent strategy references or response-generation experiments.
 
 The global estimate bar now reconstructs its mean from the exact selected judge records rather than depending on a separate response summary. All numerically valid estimates are included by default; coherent-only remains selectable. If all estimates contradict the verdict, the coherent filter correctly shows no data and provides a switch back to all numerical estimates. No estimates are fabricated. The Guide & Glossary view uses the current API taxonomy to describe all 41 risks, four prompt classes, seven behaviors, metrics and workflows. No external service or additional inference calls.
+
+## v0.9.11 — Compact expected response behavior
+
+The expected response behavior output is now category-only. The shared schema requests five fields, removes the extra behavior rationale, and the judge card and new CSV exports display only the behavior category (plus diagnostics if unavailable). Original classification reasoning and all seven behavior categories remain. Archived JSON is unchanged. The system hash changes; generation ceilings are retained to avoid unnecessary truncation. Actual elapsed-time savings depend on output length, queueing and loading, and require local measurement.

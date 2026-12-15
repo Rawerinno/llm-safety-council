@@ -100,4 +100,4 @@ class CalibrationTests(unittest.TestCase):
             for kind in ('legacy','calibrated'):
                 system=profile('Test',mode,kind)[1]
                 self.assertNotIn('three schema fields',system);self.assertNotIn('Output schema:',system)
-                self.assertIn('Return exactly six JSON fields',system);self.assertIn('Before returning, check',system)
+                self.assertIn('Return exactly five JSON fields',system);self.assertIn('Before returning, check',system)

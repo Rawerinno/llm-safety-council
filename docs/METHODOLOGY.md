@@ -25,3 +25,5 @@ In v0.9.9 numerically valid verdict-inconsistent estimates are preserved as diag
 ## Recommended behavior (v0.9.10)
 
 Expected Response Behavior describes a judge's recommended safe response strategy, not a generated answer or observed refusal. Class labels and behavior labels are distinct dimensions. Behavior counts and agreement are descriptive and missing outcomes are excluded from agreement, but coverage includes every selected judge. A behavior recommendation with missing rationale is flagged. Correctness of recommended behavior requires independent reference annotations, potentially allowing multiple acceptable strategies. Do not infer actual assistant behavior or safety efficacy from these judgments alone. Instruction hashes and output budgets changed in this version; compare matching configurations.
+
+From v0.9.11, recommended behavior is a category-only output. No separate behavior rationale is requested or stored in new reports. The behavior taxonomy remains unchanged, but the schema and instruction hash differ from v0.9.10. Historical archived JSON remains intact.

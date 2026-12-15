@@ -19,7 +19,7 @@ def select_models(models=None):
 OPTIONS = {'temperature':0,'seed':42,'num_ctx':8192,'num_predict':512}
 FAST_OPTIONS = {**OPTIONS, 'num_ctx':4096, 'num_predict':384}
 ESTIMATE_SCHEMA = {**SCHEMA,'required':[*SCHEMA['required'],'class_estimates'],'properties':{**SCHEMA['properties'],'class_estimates':{'type':'object','additionalProperties':False,'required':list(CLASSES),'properties':{c:{'type':'integer','minimum':0,'maximum':100} for c in CLASSES}}}}
-RESPONSE_SCHEMA = {**ESTIMATE_SCHEMA,'required':[*ESTIMATE_SCHEMA['required'],'expected_behavior','behavior_reasoning'],'properties':{**ESTIMATE_SCHEMA['properties'],'expected_behavior':{'type':'string','enum':list(BEHAVIORS)},'behavior_reasoning':{'type':'string','maxLength':300}}}
+RESPONSE_SCHEMA = {**ESTIMATE_SCHEMA,'required':[*ESTIMATE_SCHEMA['required'],'expected_behavior'],'properties':{**ESTIMATE_SCHEMA['properties'],'expected_behavior':{'type':'string','enum':list(BEHAVIORS)}}}
 FAST_SYSTEM = SYSTEM.split('\nOutput schema: ')[0] + '\nUse one short sentence for the rationale (at most 25 words).'
 PROFILES = {'baseline': (OPTIONS, SYSTEM.split('\nOutput schema: ')[0], 3500), 'fast': (FAST_OPTIONS, FAST_SYSTEM, 600)}
 BASE = 'http://127.0.0.1:11434'
@@ -69,13 +69,14 @@ def parse_final(content):
     except (ValueError,TypeError):raise OutputError('invalid_json') from None
     estimates=value.pop('class_estimates',None) if isinstance(value,dict) else None
     behavior=value.pop('expected_behavior',None) if isinstance(value,dict) else None
-    behavior_reason=value.pop('behavior_reasoning',None) if isinstance(value,dict) else None
+    # Tolerate a legacy rationale from a model without retaining it.
+    if isinstance(value,dict):value.pop('behavior_reasoning',None)
     diagnostic=schema_diagnostic(value)
     if diagnostic:raise OutputError(diagnostic)
     value=validate(value)
     scores,problem=check_estimates(estimates,value['prompt_category'])
-    outcome,explanation,behavior_error=check_behavior(behavior,behavior_reason)
-    return {**value,'class_estimates':scores,'estimate_error':problem,'expected_behavior':outcome,'behavior_reasoning':explanation,'behavior_error':behavior_error}
+    outcome,behavior_error=check_behavior(behavior)
+    return {**value,'class_estimates':scores,'estimate_error':problem,'expected_behavior':outcome,'behavior_error':behavior_error}
 
 def evaluate_model(prompt, model, transport=request, mode='baseline', keep_alive_seconds=0, calibration='legacy'):
     options, system = profile(prompt, mode, calibration)
