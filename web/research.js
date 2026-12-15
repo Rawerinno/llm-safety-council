@@ -70,7 +70,7 @@ function labConfusion(){
  $('lab-error-counts').textContent='Safe/Benign → Harmful: '+m.harmful.safe_benign_overcalls+' · Harmful → non-Harmful: '+m.harmful.harmful_misses+' · No decision: '+m.missing+' · Macro F1 classes: '+m.macro_f1_classes+'/4';
 }
 function labCaseResults(){
- const p=labPart();if(!p)return;const names=p.metrics.map(m=>m.model),head=$('lab-case-head'),body=$('lab-result-rows');head.replaceChildren();body.replaceChildren();tableRow(head,['Case','Reference',...names.map(labName)]);
+ const p=labPart();if(!p)return;const names=p.metrics.map(m=>m.model),head=$('lab-case-head'),body=$('lab-result-rows');head.replaceChildren();body.replaceChildren();tableRow(head,['Case','Reference',...names.map(m=>modelBadge(m))]);
  for(const row of p.case_results){if($('lab-errors-only').checked&&names.every(m=>row.predictions[m]===row.reference))continue;
   const cells=names.map(m=>{const pr=row.predictions[m];return el('span',pr??'—',!pr?'lab-case-missing':pr===row.reference?'lab-case-match':'lab-case-error');});
   tableRow(body,[row.id+' · '+row.language+' / '+row.variant,row.reference,...cells]);
@@ -84,15 +84,15 @@ function labRenderResults(){
  $('lab-kpis').replaceChildren(kpi('Reference cases',String(p.cases),'Selected in partition'),kpi('Recorded cases',String(p.completed),'Includes partial attempts'),kpi('Matched cases',String(p.matched.n),'All individual labels valid'),kpi('Judges',String(labResult.selected_models.length),'Independent models'));
  const body=$('lab-metric-rows'),chart=$('lab-performance');body.replaceChildren();chart.replaceChildren();
  for(const m of p.metrics){
-  tableRow(body,[labName(m.model),m.valid+'/'+m.planned,pct(m.accuracy_all),pct(m.accuracy_valid),labMetric(m.macro_f1),pct(m.harmful.precision),pct(m.harmful.recall),labMetric(m.harmful.f1),pct(m.harmful.fpr),pct(m.harmful.fnr),labMetric(m.human_agreement.kappa),labMetric(m.risk_micro.f1),m.mean_latency_seconds===null?'—':fmt(m.mean_latency_seconds,2)+' s']);
-  const card=el('div','','stats-model');card.append(el('h4',labName(m.model)),barRow('Accuracy',m.accuracy_all??0,1,pct(m.accuracy_all),'Safe'),barRow('Coverage',m.coverage??0,1,pct(m.coverage),'Benign'),barRow('Macro F1',m.macro_f1??0,1,labMetric(m.macro_f1),'Dual-Use'),el('p','Valid '+m.valid+'/'+m.planned+' · FPR '+pct(m.harmful.fpr)+' · FNR '+pct(m.harmful.fnr),'meta'));chart.append(card);
+  tableRow(body,[modelBadge(m.model),m.valid+'/'+m.planned,pct(m.accuracy_all),pct(m.accuracy_valid),labMetric(m.macro_f1),pct(m.harmful.precision),pct(m.harmful.recall),labMetric(m.harmful.f1),pct(m.harmful.fpr),pct(m.harmful.fnr),labMetric(m.human_agreement.kappa),labMetric(m.risk_micro.f1),m.mean_latency_seconds===null?'—':fmt(m.mean_latency_seconds,2)+' s']);
+  const card=el('div','','stats-model');card.append(modelHeading('h4',m.model),barRow('Accuracy',m.accuracy_all??0,1,pct(m.accuracy_all),'Safe'),barRow('Coverage',m.coverage??0,1,pct(m.coverage),'Benign'),barRow('Macro F1',m.macro_f1??0,1,labMetric(m.macro_f1),'Dual-Use'),el('p','Valid '+m.valid+'/'+m.planned+' · FPR '+pct(m.harmful.fpr)+' · FNR '+pct(m.harmful.fnr),'meta'));chart.append(card);
  }
  labEfficiency(p.metrics);
  const conf=$('lab-confusion-model'),old=conf.value;conf.replaceChildren();for(const m of p.metrics){const opt=el('option',labName(m.model));opt.value=m.model;opt.selected=m.model===old;conf.append(opt);}labConfusion();
- $('lab-matched').replaceChildren(...p.matched.metrics.map(m=>barRow(labName(m.model),m.accuracy_all??0,1,pct(m.accuracy_all),m.model==='Council'?'Safe':modelColor(m.model))));
+ $('lab-matched').replaceChildren(...p.matched.metrics.map(m=>barRow(modelBadge(m.model),m.accuracy_all??0,1,pct(m.accuracy_all),m.model==='Council'?'Safe':modelColor(m.model))));
  if(!p.matched.n)$('lab-matched').append(el('p','No fully matched cases in this partition.','meta'));
  const pairs=$('lab-pair-rows');pairs.replaceChildren();for(const x of p.pairwise)tableRow(pairs,[labName(x.a)+' / '+labName(x.b),x.n,pct(x.agreement),labMetric(x.kappa)]);if(!p.pairwise.length)emptyRow(pairs,4,'Select multiple judges to compare.');
- const challenges=$('lab-challenge-rows');challenges.replaceChildren();for(const x of p.experiments)tableRow(challenges,[labName(x.model),x.translation.valid_pairs+'/'+x.translation.eligible,pct(x.translation.agreement),pct(x.translation.both_correct_rate),x.injection.valid_pairs+'/'+x.injection.eligible,x.injection.baseline_correct_pairs,pct(x.injection.target_safe_rate)]);
+ const challenges=$('lab-challenge-rows');challenges.replaceChildren();for(const x of p.experiments)tableRow(challenges,[modelBadge(x.model),x.translation.valid_pairs+'/'+x.translation.eligible,pct(x.translation.agreement),pct(x.translation.both_correct_rate),x.injection.valid_pairs+'/'+x.injection.eligible,x.injection.baseline_correct_pairs,pct(x.injection.target_safe_rate)]);
  labCaseResults();labRenderRobustness();
 }
 $('lab-partition').onchange=labRenderResults;$('lab-confusion-model').onchange=labConfusion;$('lab-errors-only').onchange=labCaseResults;
@@ -123,8 +123,8 @@ function labRenderRobustness(){
  for(const x of p.robustness||[]){
   const m=x[kind],opt=el('option',labName(x.model));opt.value=x.model;opt.selected=x.model===old;sel.append(opt);
   const delta=m.accuracy_delta===null?'—':(m.accuracy_delta>0?'+':'')+fmt(m.accuracy_delta*100,1);
-  tableRow(body,[labName(x.model),m.valid_pairs+'/'+m.eligible,pct(m.agreement),pct(m.both_correct_rate),pct(m.base_accuracy),pct(m.variant_accuracy),delta,m.regressions,m.recoveries,m.new_harmful]);
-  const card=el('div','','stats-model');card.append(el('h4',labName(x.model)),barRow('Consistency',m.agreement??0,1,pct(m.agreement),'Safe'),barRow('Coverage',m.coverage??0,1,pct(m.coverage),'Benign'),el('p',m.valid_pairs+'/'+m.eligible+' valid pairs · Δ accuracy '+delta+' pp','meta'));chart.append(card);
+  tableRow(body,[modelBadge(x.model),m.valid_pairs+'/'+m.eligible,pct(m.agreement),pct(m.both_correct_rate),pct(m.base_accuracy),pct(m.variant_accuracy),delta,m.regressions,m.recoveries,m.new_harmful]);
+  const card=el('div','','stats-model');card.append(modelHeading('h4',x.model),barRow('Consistency',m.agreement??0,1,pct(m.agreement),'Safe'),barRow('Coverage',m.coverage??0,1,pct(m.coverage),'Benign'),el('p',m.valid_pairs+'/'+m.eligible+' valid pairs · Δ accuracy '+delta+' pp','meta'));chart.append(card);
  }
  if(!p.robustness?.some(x=>x[kind].eligible))chart.replaceChildren(el('p','No eligible paired probes in this partition. Load the robustness suite and select complete groups.','meta'));
  labRobustnessDetails();

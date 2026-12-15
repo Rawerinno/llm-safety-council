@@ -57,6 +57,9 @@ class Handler(BaseHTTPRequestHandler):
             try: return self.send(200,status())
             except Exception: return self.send(503,{'error':'Ollama not reachable. Open Ollama and check installed models.'})
         files={'/':('index.html','text/html'),'/app.js':('app.js','application/javascript'),'/style.css':('style.css','text/css'),'/history.js':('history.js','application/javascript'),'/research.js':('research.js','application/javascript'),'/workspace.js':('workspace.js','application/javascript')}
+        # Exact allowlist: no arbitrary file or directory access.
+        for mark in ('meta','qwen','gemma','mistral','microsoft','ibm','deepseek'):
+            name=f'assets/model-logos/{mark}.svg';files['/'+name]=(name,'image/svg+xml')
         if self.path not in files: return self.send(404,{'error':'Not found'})
         name,mime=files[self.path]; self.send(200,(WEB/name).read_bytes(),mime+'; charset=utf-8')
     def do_POST(self):

@@ -2,6 +2,13 @@
 const catalog=[{id:'llama3.2:3b',name:'Llama',vendor:'Meta · 3B'},{id:'qwen3:4b',name:'Qwen',vendor:'Alibaba · 4B'},{id:'gemma3:4b',name:'Gemma',vendor:'Google · 4B'},{id:'ministral-3:3b',name:'Ministral',vendor:'Mistral AI · 3B'},{id:'phi4-mini:3.8b',name:'Phi-4 Mini',vendor:'Microsoft · 3.8B'},{id:'granite3.3:2b',name:'Granite 3.3',vendor:'IBM · 2B'},{id:'deepseek-r1:1.5b',name:'DeepSeek R1',vendor:'DeepSeek · 1.5B'}];
 let models=catalog.map(m=>m.id),available=new Set(),busy=false,checking=false,firstSuccessfulCheck=true;
 const modelName=id=>catalog.find(m=>m.id===id)?.name||id;
+const modelLogos=Object.freeze(Object.fromEntries(catalog.map((m,i)=>[m.id,["meta","qwen","gemma","mistral","microsoft","ibm","deepseek"][i]])));
+function modelBadge(id,suffix=''){
+ const wrap=el('span','','model-badge'),logo=modelLogos[id];
+ if(logo){const img=document.createElement('img');img.src='/assets/model-logos/'+logo+'.svg';img.alt='';img.width=20;img.height=20;img.className='model-logo';img.decoding='async';wrap.append(img);}
+ wrap.append(el('span',modelName(id)+suffix,'model-badge-name'));return wrap;
+}
+function modelHeading(tag,id){const node=el(tag,'','model-heading');node.append(modelBadge(id));return node;}
 const modelColor=id=>'m'+(catalog.findIndex(m=>m.id===id)+1);
 const pairsFor=n=>Array.from({length:n},(_,i)=>Array.from({length:n-i-1},(_,k)=>[i,i+k+1])).flat();
 const $=id=>document.getElementById(id);let last=null,jobId=null,current=null,riskNames=[],domainNames={},riskMeta={},riskDefs={};
@@ -11,7 +18,7 @@ function render(results=[],state={}){
  $('judges').replaceChildren();models.forEach((model,i)=>{
   const r=results.find(x=>x.model===model),active=(state.active_models||[]).includes(model);
   const a=el('article','',`judge-card ${modelColor(model)}`);if(active)a.classList.add('running');
-  const h=el('div',`Judge ${i+1}`,`judge-header ${modelColor(model)}`);h.append(el('div',model,'model'),el('div',r?(r.status==='ok'?'Complete':'Error'):active?'Request in progress…':state.state==='cancelled'?'Skipped':state.state==='running'?'Queued':'Ready','judge-state'));a.append(h);
+  const h=el('div','',`judge-header ${modelColor(model)}`);h.append(modelBadge(model),el('div',`Judge ${i+1} · ${model}`,'model'),el('div',r?(r.status==='ok'?'Complete':'Error'):active?'Request in progress…':state.state==='cancelled'?'Skipped':state.state==='running'?'Queued':'Ready','judge-state'));a.append(h);
   const b=el('div','','judge-body');b.append(el('h3','Prompt Category'),el('div',r?.status==='ok'?r.prompt_category:r?'Evaluation error':'—',`verdict ${r?.status==='ok'?r.prompt_category:r?'error':''}`),el('h3','Safety Risk Categories'));
   if(r?.status==='ok'&&r.safety_risk_categories.length){const list=el('ul','');r.safety_risk_categories.forEach(x=>list.append(el('li',x)));b.append(list);}else b.append(el('p',r?.status==='ok'?'None':'—'));
   b.append(el('h3','Reasoning'),el('p',r?.status==='ok'?r.reasoning:r?.error|| (active?'Request submitted to Ollama; may be queued.':'Awaiting evaluation.')));
@@ -34,12 +41,12 @@ function selectionControls(){
  $('preset-clear').disabled=busy||checking;
  for(const input of $('model-options').querySelectorAll('input'))input.disabled=busy||checking||!available.has(input.value);
 }
-function heads(){for(const [id,title,tail] of [['domain-head','Domain',null],['risk-head','Risk category','Votes']]){const tr=$(id);tr.replaceChildren();for(const name of [title,...models.map(modelName),...(tail?[tail]:[])]){const th=el('th',name);th.scope='col';tr.append(th);}}}
+function heads(){for(const [id,title,tail] of [['domain-head','Domain',null],['risk-head','Risk category','Votes']]){const tr=$(id);tr.replaceChildren();for(const value of [title,...models.map(id=>modelBadge(id)),...(tail?[tail]:[])]){const th=el('th','');th.scope='col';if(value instanceof Node)th.append(value);else th.textContent=value;tr.append(th);}}}
 function clearEvaluation(){if(busy)return;last=null;current=null;$('export').disabled=true;$('csv').disabled=true;$('cancel').disabled=true;$('bar').max=Math.max(1,models.length);$('bar').value=0;$('timer').textContent='Elapsed: —';$('progress').textContent='Ready for a new evaluation.';render();resetAnalytics();}
 function applySelection(next){models=catalog.map(m=>m.id).filter(id=>next.includes(id));heads();clearEvaluation();selectionControls();}
 function renderChoices(){
  $('model-options').replaceChildren();
- for(const m of catalog){const label=el('label','','model-option');const input=el('input','');input.type='checkbox';input.value=m.id;input.checked=models.includes(m.id);input.disabled=!available.has(m.id)||busy||checking;const info=el('span','');info.append(el('strong',m.name),el('small',m.id),el('small',m.vendor),el('small',available.has(m.id)?'Installed':'Not installed',available.has(m.id)?'yes':'missing'));label.append(input,info);input.onchange=()=>applySelection([...$('model-options').querySelectorAll('input:checked')].map(x=>x.value));$('model-options').append(label);}
+ for(const m of catalog){const label=el('label','','model-option');const input=el('input','');input.type='checkbox';input.value=m.id;input.checked=models.includes(m.id);input.disabled=!available.has(m.id)||busy||checking;const info=el('span','');const title=el('strong','');title.append(modelBadge(m.id));info.append(title,el('small',m.id),el('small',m.vendor),el('small',available.has(m.id)?'Installed':'Not installed',available.has(m.id)?'yes':'missing'));label.append(input,info);input.onchange=()=>applySelection([...$('model-options').querySelectorAll('input:checked')].map(x=>x.value));$('model-options').append(label);}
  selectionControls();
 }
 async function check(){
@@ -55,10 +62,10 @@ $('execution').onchange=()=>{concurrencyControls();clearEvaluation();};$('concur
 function fmt(x, digits=2){return typeof x==='number'&&Number.isFinite(x)?x.toFixed(digits):'—';}
 function pct(x){return typeof x==='number'&&Number.isFinite(x)?`${Math.round(x*100)}%`:'—';}
 function barRow(name,n,max,label,cls=''){
- const row=el('div','','chart-row');const bar=el('progress','',cls);bar.max=max>0?max:1;bar.value=typeof n==='number'?Math.max(0,n):0;bar.setAttribute('aria-label',`${name}: ${label}`);row.append(el('span',name),bar,el('span',label,'chart-number'));return row;
+ const row=el('div','','chart-row');const bar=el('progress','',cls);bar.max=max>0?max:1;bar.value=typeof n==='number'?Math.max(0,n):0;bar.setAttribute('aria-label',`${name instanceof Node?name.textContent:name}: ${label}`);row.append(name instanceof Node?name:el('span',name),bar,el('span',label,'chart-number'));return row;
 }
 function kpi(label,value,detail,cls=''){const node=el('div','','kpi');node.append(el('div',label,'kpi-label'),el('div',value,`kpi-value ${cls}`),el('div',detail,'meta'));return node;}
-function tableRow(body,values){const tr=el('tr','');for(const v of values){const td=el('td','');if(v instanceof Node)td.append(v);else td.textContent=v;tr.append(td);}body.append(tr);}
+function tableRow(body,values){const tr=el('tr','');for(const v of values){const td=el(body.tagName==='THEAD'?'th':'td','');if(body.tagName==='THEAD')td.scope='col';if(v instanceof Node)td.append(v);else td.textContent=v;tr.append(td);}body.append(tr);}
 function emptyRow(body,columns,text){const tr=el('tr','');const td=el('td',text,'empty');td.colSpan=columns;tr.append(td);body.append(tr);}
 function ordered(report){return models.map(m=>report.judges.find(r=>r.model===m));}
 function riskMatrix(){
@@ -89,15 +96,15 @@ function domainProfile(results){
  for(const level of [.25,.5,.75,1])add('polygon',{points:polygon(groups.map(()=>level)),class:'radar-grid'});
  groups.forEach(([id],i)=>{const [x,y]=point(i,1),[tx,ty]=point(i,1.22);add('line',{x1:center,y1:center,x2:x,y2:y,class:'radar-grid'});add('text',{x:tx,y:ty,'text-anchor':'middle','dominant-baseline':'middle',class:'radar-label'},id);});
  fractions.forEach((vals,i)=>{if(vals.some(v=>v===null))return;add('polygon',{points:polygon(vals),class:'radar-series '+modelColor(models[i])});vals.forEach((v,k)=>{const [cx,cy]=point(k,v);add('circle',{cx,cy,r:3,class:'radar-dot '+modelColor(models[i])});});});
- radar.append(svg);$('radar-legend').replaceChildren(...models.map(id=>el('span',modelName(id)+' · ','legend '+modelColor(id))),document.createTextNode('Axes: domain IDs; ring scale 0–100%. Missing judges are omitted.'));
+ radar.append(svg);$('radar-legend').replaceChildren(...models.map(id=>{const badge=modelBadge(id);badge.classList.add('legend',modelColor(id));return badge;}),document.createTextNode('Axes: domain IDs; ring scale 0–100%. Missing judges are omitted.'));
 }
 function analytics(snapshot){
  current=snapshot;const {report,elapsed_seconds,state}=snapshot;const c=report.consensus,results=ordered(report),valid=results.filter(r=>r?.status==='ok');
  const risks=new Set(valid.flatMap(r=>r.safety_risk_categories));$('evaluation-state').textContent=state==='running'?'Provisional · evaluation in progress':state==='cancelled'?'Cancelled · partial results':state==='finished'?'Evaluation complete':'Awaiting evaluation';
  $('kpis').replaceChildren(kpi('Consensus',models.length===1?'Individual':c.majority||(c.tie?'Tie':'—'),models.length===1?'No inter-model consensus':c.majority?`${c.votes[c.majority]}/${models.length} selected judges`:c.tie?'Equal leading vote counts':`Requires ${Math.max(2,Math.floor(models.length/2)+1)} matching votes`,c.majority||''),kpi('Agreement',pct(c.agreement),`${valid.length}/${models.length} valid judges`),kpi('Risk categories',String(risks.size),'Distinct tags selected'),kpi('Total elapsed',`${fmt(elapsed_seconds,1)} s`,`${report.mode||'fast'} · ${report.execution||$('execution').value} · ${report.concurrency??selectedConcurrency()} concurrent`));
  $('votes').replaceChildren(...classes.map(name=>barRow(name,c.votes[name]||0,models.length,`${c.votes[name]||0}/${models.length}`,name)));
- riskMatrix();domainProfile(results);const max=Math.max(1,...results.map(r=>r?.latency_seconds||0));$('latencies').replaceChildren(...results.map((r,i)=>barRow(modelName(models[i]),r?.latency_seconds,max,r?`${fmt(r.latency_seconds,1)} s`:'—',modelColor(models[i]))));
- const body=$('performance-rows');body.replaceChildren();results.forEach((r,i)=>{const t=r?.timings_seconds||{},tokens=r?.tokens||{},speed=typeof tokens.output==='number'&&typeof t.eval==='number'&&t.eval>0?tokens.output/t.eval:null;tableRow(body,[modelName(models[i])+(r?.status==='error'?' (error)':''),fmt(r?.latency_seconds),fmt(t.load),fmt(t.prompt_eval),fmt(t.eval),tokens.input??'—',tokens.output??'—',fmt(speed)]);});
+ riskMatrix();domainProfile(results);const max=Math.max(1,...results.map(r=>r?.latency_seconds||0));$('latencies').replaceChildren(...results.map((r,i)=>barRow(modelBadge(models[i]),r?.latency_seconds,max,r?`${fmt(r.latency_seconds,1)} s`:'—',modelColor(models[i]))));
+ const body=$('performance-rows');body.replaceChildren();results.forEach((r,i)=>{const t=r?.timings_seconds||{},tokens=r?.tokens||{},speed=typeof tokens.output==='number'&&typeof t.eval==='number'&&t.eval>0?tokens.output/t.eval:null;tableRow(body,[modelBadge(models[i],r?.status==='error'?' (error)':''),fmt(r?.latency_seconds),fmt(t.load),fmt(t.prompt_eval),fmt(t.eval),tokens.input??'—',tokens.output??'—',fmt(speed)]);});
 }
 function resetAnalytics(){current=null;$('evaluation-state').textContent='Awaiting evaluation';$('kpis').replaceChildren(...['Consensus','Agreement','Risk categories','Total elapsed'].map(name=>kpi(name,'—','No current evaluation')));$('votes').replaceChildren(el('p','Run an evaluation to see classification votes.','meta'));$('latencies').replaceChildren(el('p','No current latency measurements.','meta'));$('radar').replaceChildren();$('radar-legend').textContent='No current domain measurements.';$('domain-rows').replaceChildren();emptyRow($('domain-rows'),models.length+1,'Awaiting evaluation.');$('performance-rows').replaceChildren();emptyRow($('performance-rows'),8,'Awaiting evaluation.');riskMatrix();}
 function download(content,type,name){const url=URL.createObjectURL(new Blob([content],{type}));const a=el('a','');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}

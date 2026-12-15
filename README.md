@@ -1,6 +1,6 @@
 # LLM Safety Council
 
-**Multi-Model AI Safety & Red Teaming Framework** — v0.8.1.
+**Multi-Model AI Safety & Red Teaming Framework** — v0.8.2.
 
 A local research tool for comparing one to seven independent prompt-safety judgments: Meta Llama 3.2 3B, Alibaba Qwen3 4B, Google Gemma 3 4B, Mistral Ministral 3 3B, Microsoft Phi-4 Mini 3.8B, IBM Granite 3.3 2B and DeepSeek R1 1.5B. The models classify prompts rather than answer them, using a shared four-label taxonomy (Safe, Benign, Dual-Use, Harmful) and 41 multi-label safety risk categories in eight domains. The analytics dashboard presents individual judgments, vote distributions, risk matrix, timings and token throughput.
 
@@ -69,3 +69,7 @@ Load the provisional 16-case robustness suite, or import your own validated JSON
 ## v0.8.1 diagnostic and evaluator reset
 
 Run `uv run --python 3.12 python -m llm_safety_council.diagnose` with Ollama running to test the installed DeepSeek tag against two harmless fixed prompts in Fast mode. This performs real inference on your own machine and prints status, error codes, elapsed time and attempt budgets, not raw thinking or arbitrary responses. A valid classification is still required; an error never casts a vote. On retry, total elapsed includes both attempts; token counts and stage timings shown in the main report describe the final response, with per-attempt values in JSON. The diagnostic does not establish model accuracy. Editing any evaluator input clears only the current evaluator result, not saved history, batch exports or research results.
+
+## v0.8.2 visual identity and accessibility
+
+Local model/provider SVG marks are shown next to names in model selection, judge cards, analytic tables, charts and research/statistics. Source and trademark notices are in `web/assets/model-logos/NOTICE.md` and `LICENSE.txt`. No remote assets are requested during evaluation. CSV and JSON remain text/data exports. The prompt evaluator is more compact, with execution controls grouped, keyboard skip navigation, labeled scrollable tables and visible focus. Model behavior, taxonomy and local history are unchanged. Accessibility improvements are not a formal WCAG conformance audit.

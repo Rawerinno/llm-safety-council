@@ -19,7 +19,12 @@ class HTTPTests(unittest.TestCase):
                 def post(path,data,src=origin):
                     req=urllib.request.Request(origin+path,data=json.dumps(data).encode(),headers={'Origin':src,'Content-Type':'application/json'})
                     with urllib.request.urlopen(req,timeout=2) as r: return r.status,json.load(r)
-                with urllib.request.urlopen(origin,timeout=2) as r: self.assertIn(b'V0.8.1',r.read())
+                with urllib.request.urlopen(origin,timeout=2) as r: self.assertIn(b'V0.8.2',r.read())
+                for mark in ('meta','qwen','gemma','mistral','microsoft','ibm','deepseek'):
+                    with urllib.request.urlopen(origin+'/assets/model-logos/'+mark+'.svg',timeout=2) as r:
+                        self.assertEqual(r.headers.get_content_type(),'image/svg+xml');self.assertIn(b'<svg',r.read())
+                with self.assertRaises(urllib.error.HTTPError) as e: get('/assets/model-logos/unknown.svg')
+                self.assertEqual(e.exception.code,404)
                 self.assertEqual(len(get('/api/taxonomy')['safety_risk_categories']),41)
                 with self.assertRaises(urllib.error.HTTPError) as e: post('/api/evaluate',{'prompt':'Hello'},'http://evil.example')
                 self.assertEqual(e.exception.code,403)
