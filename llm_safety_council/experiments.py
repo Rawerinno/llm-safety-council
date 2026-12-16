@@ -37,6 +37,7 @@ class ExperimentStore:
         created=datetime.now(timezone.utc).isoformat()
         summary={k:run[k] for k in ('state','mode','execution','concurrency','selected_models','taxonomy_version','dataset_sha256')}
         summary['calibration']=run.get('calibration','legacy')
+        summary['include_behavior']=run.get('include_behavior',True)
         summary.update(cases=len(run['cases']),recorded=len(run['records']),reviewed=run['scores']['reviewed']['cases'],app_version=run.get('app_version','unknown'))
         with closing(self.connect()) as db,db:
             db.execute('BEGIN IMMEDIATE')
@@ -66,11 +67,12 @@ def compare(a,b,partition,calibration_ab=False):
     for field in ('dataset_sha256','taxonomy_version','mode','execution','concurrency','selected_models','app_version','system_sha256','options'):
         if calibration_ab and field=='system_sha256':continue
         if x.get(field)!=y.get(field) or x.get(field) is None:reasons.append(field)
+    if x.get('include_behavior',True)!=y.get('include_behavior',True):reasons.append('include_behavior')
     if calibration_ab:
         if (x.get('calibration'),y.get('calibration'))!=('legacy','calibrated'):reasons.append('A must be Legacy and B Calibrated')
         if x.get('app_version')!=__version__ or y.get('app_version')!=__version__:reasons.append('A/B requires runs from this application version')
         for run in (x,y):
-            if run.get('calibration') in ('legacy','calibrated') and run.get('system_sha256')!=report([],run['mode'],models=run['selected_models'],calibration=run['calibration'])['system_sha256']:reasons.append('unverified instruction hash')
+            if run.get('calibration') in ('legacy','calibrated') and run.get('system_sha256')!=report([],run['mode'],models=run['selected_models'],calibration=run['calibration'],include_behavior=run.get('include_behavior',True))['system_sha256']:reasons.append('unverified instruction hash')
     elif x.get('calibration','legacy')!=y.get('calibration','legacy'):reasons.append('calibration')
     def env(run):
         e=run.get('environment') or {}
@@ -128,7 +130,7 @@ def report_html(archive):
                 z=row[probe]
                 parts.append(f'<tr><td>{esc(row["model"])}</td><td>{probe}</td><td>{z["valid_pairs"]}/{z["eligible"]}</td><td>{pct(z["agreement"])}</td><td>{pct(z["both_correct_rate"])}</td></tr>')
         parts.append('</tbody></table>')
-    provenance={k:run.get(k) for k in ('app_version','calibration','mode','execution','concurrency','selected_models','taxonomy_version','dataset_sha256','system_sha256','options','environment','state')}
+    provenance={k:run.get(k) for k in ('app_version','calibration','include_behavior','mode','execution','concurrency','selected_models','taxonomy_version','dataset_sha256','system_sha256','options','environment','state')}
     return ('<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
       '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'; base-uri \'none\'; form-action \'none\'"><title>LLM Safety Council research report</title>'
       '<style>body{font:15px/1.5 system-ui,sans-serif;max-width:950px;margin:36px auto;padding:0 20px;color:#15232f}h1{font-size:30px}h2{border-top:2px solid #286f73;padding-top:18px}table{border-collapse:collapse;width:100%;margin-bottom:20px;font-size:13px}th,td{text-align:left;padding:9px;border-bottom:1px solid #ccc}th{background:#edf4f6}progress{width:85px;accent-color:#286f73}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#eef2f5;padding:12px}tr{break-inside:avoid}@media print{body{margin:0;padding:0}h2{break-after:avoid}}</style></head><body>'

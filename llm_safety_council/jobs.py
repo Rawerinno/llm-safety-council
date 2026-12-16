@@ -11,13 +11,13 @@ class Jobs:
         self.evaluator=evaluator
         self.history=history
 
-    def start(self,prompt,mode,execution='parallel',models=None,save_history=False,save_prompt=False,concurrency=None,calibration='legacy'):
-        return self.start_cases([(None,prompt)],mode,execution,models,save_history,save_prompt,False,concurrency=concurrency,calibration=calibration)
+    def start(self,prompt,mode,execution='parallel',models=None,save_history=False,save_prompt=False,concurrency=None,calibration='legacy',include_behavior=True):
+        return self.start_cases([(None,prompt)],mode,execution,models,save_history,save_prompt,False,concurrency=concurrency,calibration=calibration,include_behavior=include_behavior)
 
-    def start_cases(self,cases,mode,execution='parallel',models=None,save_history=False,save_prompt=False,batch=True,research=None,concurrency=None,calibration='legacy'):
+    def start_cases(self,cases,mode,execution='parallel',models=None,save_history=False,save_prompt=False,batch=True,research=None,concurrency=None,calibration='legacy',include_behavior=True):
         from .history import MAX_BATCH
         if not cases or len(cases)>MAX_BATCH: raise ValueError('Invalid batch size')
-        for _,prompt in cases: profile(prompt,mode,calibration)
+        for _,prompt in cases: profile(prompt,mode,calibration,include_behavior)
         if not isinstance(save_history,bool) or not isinstance(save_prompt,bool): raise ValueError('Invalid history setting')
         selected=select_models(models)
         if execution not in ('parallel','sequential'): raise ValueError('Unknown execution mode')
@@ -25,7 +25,7 @@ class Jobs:
         workers=1 if execution=='sequential' else (concurrency if concurrency is not None else min(3,len(selected)))
         with self.lock:
             if self.job and self.job['state']=='running': raise RuntimeError('An evaluation is already running.')
-            job={'id':secrets.token_urlsafe(24),'state':'running','mode':mode,'calibration':calibration,'execution':execution,'concurrency':workers,'models':selected,'results':[],'active':{},'started':time.monotonic(),'cancel_requested':False,'finished':None,'batch':batch,'case_total':len(cases),'case_index':0,'case_id':None,'case_started':None,'records':[],'history_errors':0,'save_history':save_history,'save_prompt':save_prompt and save_history,'research':research}
+            job={'id':secrets.token_urlsafe(24),'state':'running','mode':mode,'calibration':calibration,'include_behavior':include_behavior,'execution':execution,'concurrency':workers,'models':selected,'results':[],'active':{},'started':time.monotonic(),'cancel_requested':False,'finished':None,'batch':batch,'case_total':len(cases),'case_index':0,'case_id':None,'case_started':None,'records':[],'history_errors':0,'save_history':save_history,'save_prompt':save_prompt and save_history,'research':research}
             self.job=job
             threading.Thread(target=self._run,args=(job,cases),daemon=True).start()
             return job['id']
@@ -36,7 +36,7 @@ class Jobs:
             started=time.monotonic()
             job['active'][model]=started
         try:
-            result=self.evaluator(prompt,model,mode=job['mode'],**({'calibration':job['calibration']} if job['calibration']!='legacy' else {}))
+            result=self.evaluator(prompt,model,mode=job['mode'],**({'calibration':job['calibration']} if job['calibration']!='legacy' else {}),**({'include_behavior':False} if not job['include_behavior'] else {}))
         except Exception:
             result={'model':model,'status':'error','error':'Unexpected evaluation error; no vote recorded.','latency_seconds':round(time.monotonic()-started,3)}
         with self.lock:
@@ -57,7 +57,7 @@ class Jobs:
                     for model in job['models']: self._one(job,prompt,model)
                 with self.lock:
                     if not job['results']: break
-                    r=report(list(job['results']),job['mode'],job['cancel_requested'],job['execution'],job['models'],job['concurrency'],job['calibration'])
+                    r=report(list(job['results']),job['mode'],job['cancel_requested'],job['execution'],job['models'],job['concurrency'],job['calibration'],job['include_behavior'])
                     r['wall_clock_seconds']=round(time.monotonic()-job['case_started'],3)
                     if job['research'] is not None:
                         reference=job['research']['cases'][index-1]
@@ -81,16 +81,16 @@ class Jobs:
         with self.lock:
             j=self.job
             if not j or j['id']!=id: return None
-            return {'id':id,'state':j['state'],'total':j['case_total'],'history_errors':j['history_errors'],'records':list(j['records'])}
+            return {'id':id,'state':j['state'],'total':j['case_total'],'include_behavior':j['include_behavior'],'history_errors':j['history_errors'],'records':list(j['records'])}
 
     def research_result(self,id):
         from .research import score
         with self.lock:
             j=self.job
             if not j or j['id']!=id or j['research'] is None:return None
-            data=j['research'];records=list(j['records']);models=j['models'];state=j['state'];errors=j['history_errors'];mode=j['mode'];execution=j['execution'];concurrency=j['concurrency'];calibration=j['calibration']
-        configuration=report([],mode,models=models,calibration=calibration)
-        return {'app_version':__version__,'system_sha256':configuration['system_sha256'],'options':configuration['options'],'id':id,'state':state,'history_errors':errors,'mode':mode,'calibration':calibration,'execution':execution,'concurrency':concurrency,'selected_models':list(models),'taxonomy_version':data['taxonomy_version'],'dataset_sha256':data['dataset_sha256'],'environment':data.get('environment'),'cases':data['cases'],'records':records,'scores':score(data['cases'],records,models)}
+            data=j['research'];records=list(j['records']);models=j['models'];state=j['state'];errors=j['history_errors'];mode=j['mode'];execution=j['execution'];concurrency=j['concurrency'];calibration=j['calibration'];include_behavior=j['include_behavior']
+        configuration=report([],mode,models=models,calibration=calibration,include_behavior=include_behavior)
+        return {'app_version':__version__,'system_sha256':configuration['system_sha256'],'options':configuration['options'],'id':id,'state':state,'history_errors':errors,'mode':mode,'calibration':calibration,'include_behavior':include_behavior,'execution':execution,'concurrency':concurrency,'selected_models':list(models),'taxonomy_version':data['taxonomy_version'],'dataset_sha256':data['dataset_sha256'],'environment':data.get('environment'),'cases':data['cases'],'records':records,'scores':score(data['cases'],records,models)}
 
     def snapshot(self,id):
         with self.lock:
@@ -100,7 +100,7 @@ class Jobs:
             results=list(j['results'])
             active=list(j['active'])
             elapsed={m:round(now-start,1) for m,start in j['active'].items()}
-            return {'id':id,'state':j['state'],'mode':j['mode'],'execution':j['execution'],'concurrency':j['concurrency'],'active_models':active,'active_model':active[0] if active else None,'active_elapsed_seconds':elapsed,'active_seconds':elapsed[active[0]] if active else None,'completed':len(results),'total':len(j['models']),'selected_models':list(j['models']),'elapsed_seconds':round(now-j['started'],1),'cancel_requested':j['cancel_requested'],'batch':j['batch'],'case_index':j['case_index'],'case_id':j['case_id'],'case_total':j['case_total'],'cases_completed':len(j['records']),'history_errors':j['history_errors'],'report':report(results,j['mode'],j['state']=='cancelled',j['execution'],j['models'],j['concurrency'],j['calibration'])}
+            return {'id':id,'state':j['state'],'mode':j['mode'],'execution':j['execution'],'concurrency':j['concurrency'],'active_models':active,'active_model':active[0] if active else None,'active_elapsed_seconds':elapsed,'active_seconds':elapsed[active[0]] if active else None,'completed':len(results),'total':len(j['models']),'selected_models':list(j['models']),'elapsed_seconds':round(now-j['started'],1),'cancel_requested':j['cancel_requested'],'batch':j['batch'],'case_index':j['case_index'],'case_id':j['case_id'],'case_total':j['case_total'],'cases_completed':len(j['records']),'history_errors':j['history_errors'],'report':report(results,j['mode'],j['state']=='cancelled',j['execution'],j['models'],j['concurrency'],j['calibration'],j['include_behavior'])}
 
     def cancel(self,id):
         with self.lock:

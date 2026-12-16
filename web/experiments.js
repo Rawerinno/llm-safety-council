@@ -32,7 +32,7 @@ async function refreshArchives(){
    const label=el('div','');label.append(el('strong',a.name),el('p',new Date(a.created).toLocaleString(),'meta'));
    const actions=el('div','','history-actions'),open=el('button','Open'),del=el('button','Delete');
    open.onclick=()=>openArchive(a.id);del.onclick=async()=>{if(!confirm('Delete this experiment archive? Existing exports and individual history are unchanged.'))return;try{await expPost('/api/experiments/'+encodeURIComponent(a.id)+'/delete',{});if(activeArchive?.id===a.id){activeArchive=null;$('exp-detail').hidden=true;}await refreshArchives();}catch(e){$('exp-status').textContent=e.message;}};
-   actions.append(open,del);tableRow(body,[label,a.recorded+'/'+a.cases,a.mode+' / '+a.execution+' · '+(a.calibration||'legacy')+' · '+a.selected_models.length+' judges · '+a.state,actions]);
+   actions.append(open,del);tableRow(body,[label,a.recorded+'/'+a.cases,a.mode+' / '+a.execution+' · '+(a.calibration||'legacy')+' · Expected Output '+(a.include_behavior===false?'off':'on')+' · '+a.selected_models.length+' judges · '+a.state,actions]);
   }
   if(!archives.length)emptyRow(body,4,'No archives yet. Save a completed Research Lab run.');
   for(const id of ['exp-a','exp-b','leader-run','report-run'])archiveOption(id,id==='leader-run'||id==='report-run'?$(id).value||archives[0]?.id:'');

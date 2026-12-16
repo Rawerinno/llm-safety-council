@@ -28,7 +28,7 @@ class ExperimentTests(unittest.TestCase):
         a={'run':run()};b={'run':run('job2','Harmful')}
         x=compare(a,b,'reviewed')
         self.assertTrue(x['comparable']);self.assertEqual(x['rows'][0]['delta']['accuracy_all'],-1)
-        for key,value in [('mode','baseline'),('dataset_sha256','different'),('environment',None),('state','cancelled')]:
+        for key,value in [('mode','baseline'),('include_behavior',False),('dataset_sha256','different'),('environment',None),('state','cancelled')]:
             z=compare(a,{'run':{**b['run'],key:value}},'reviewed')
             self.assertFalse(z['comparable']);self.assertIsNone(z['rows'][0]['delta']['accuracy_all'])
         self.assertFalse(compare(a,b,'provisional')['comparable'])

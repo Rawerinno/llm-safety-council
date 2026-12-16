@@ -199,3 +199,21 @@ button.secondary,#clear-prompt{background:transparent;color:var(--ink);border-co
 #batch-panel .batch-file-box input::file-selector-button{border:1px solid #456581;border-radius:7px;background:#233b52;color:#e1efff;padding:8px 10px;margin-right:8px;cursor:pointer}
 #batch-panel .batch-file-box small{display:block;margin-top:8px;color:#a9bacd;font-size:12px}
 @media(max-width:600px){.run-config-summary{grid-template-columns:repeat(2,minmax(0,1fr))}#batch-panel .batch-control-group{padding:12px}}
+
+/* v0.9.19 — optional expected response behavior, shared across evaluation views */
+.behavior-setting{grid-column:1/-1}
+.behavior-toggle{position:relative;display:flex;align-items:center;justify-content:space-between;gap:14px;min-width:0;padding:13px 15px;border:1px solid #405a70;border-radius:10px;background:#172637;cursor:pointer;margin:0}
+.behavior-toggle>span:first-child{min-width:0;display:flex;flex-direction:column;gap:3px}
+.behavior-toggle strong{color:#eaf3fc;font-size:14px}
+.behavior-toggle small{color:#a9bacd;font-size:12px;line-height:1.45}
+.behavior-toggle input{position:absolute;width:1px;height:1px;opacity:0;inset-inline-end:15px}
+.behavior-switch{flex:none;position:relative;box-sizing:border-box;width:42px;height:24px;border:1px solid #60748a;border-radius:20px;background:#2c3b4e;transition:background .15s}
+.behavior-switch::after{content:'';position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:50%;background:#c9d6e5;transition:transform .15s}
+.behavior-toggle input:checked+.behavior-switch{background:#386b88;border-color:#83c9e8}
+.behavior-toggle input:checked+.behavior-switch::after{transform:translateX(18px);background:#f1f8ff}
+.behavior-toggle input:focus-visible+.behavior-switch{outline:2px solid #b5e8ff;outline-offset:3px}
+.behavior-toggle input:disabled+.behavior-switch{opacity:.5}
+.behavior-toggle:has(input:disabled){cursor:default}
+.compact-behavior-toggle{margin:8px 0 12px}
+#behavior-summary-section[hidden]{display:none}
+@media(prefers-reduced-motion:reduce){.behavior-switch,.behavior-switch::after{transition:none}}

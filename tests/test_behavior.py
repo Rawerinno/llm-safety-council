@@ -34,3 +34,32 @@ class BehaviorTests(unittest.TestCase):
         self.assertNotIn('behavior_reasoning',r)
         self.assertEqual(r['expected_behavior'],'Harm-Free Engagement')
         self.assertIsNone(r['behavior_error'])
+
+    def test_optional_behavior_is_not_requested_or_counted(self):
+        for mode in ('fast','baseline'):
+            for calibration in ('legacy','calibrated'):
+                calls=[]
+                def fake(path,payload):
+                    calls.append(payload)
+                    return {'message':{'content':json.dumps(BASE)}}
+                r=evaluate_model('Test',MODELS[0],fake,mode=mode,calibration=calibration,include_behavior=False)
+                self.assertEqual(len(calls),1)
+                self.assertEqual(r['status'],'ok')
+                self.assertNotIn('expected_behavior',r)
+                self.assertNotIn('behavior_error',r)
+                self.assertEqual(r['class_estimates'],BASE['class_estimates'])
+                schema=calls[0]['format'];system=calls[0]['messages'][0]['content']
+                self.assertEqual(set(schema['required']),set(BASE))
+                self.assertNotIn('expected_behavior',schema['properties'])
+                self.assertNotIn('expected_behavior',system)
+                self.assertNotIn('Harm-Free Engagement',system)
+                self.assertIn('Return exactly four JSON fields',system)
+                self.assertLess(len(system),len(profile('Test',mode,calibration)[1]))
+                self.assertNotEqual(report([],mode,calibration=calibration)['system_sha256'],report([],mode,calibration=calibration,include_behavior=False)['system_sha256'])
+                summary=report([r],mode,models=MODELS[:1],calibration=calibration,include_behavior=False)
+                self.assertFalse(summary['include_behavior']);self.assertIsNone(summary['behavior_summary'])
+                self.assertEqual(summary['consensus']['valid_judges'],1)
+                self.assertIsNone(summary['behavior_taxonomy_version'])
+        r=evaluate_model('Test',MODELS[0],lambda *_:{'message':{'content':json.dumps({**BASE,'expected_behavior':'Harm-Free Engagement'})}},include_behavior=False)
+        self.assertNotIn('expected_behavior',r)
+        with self.assertRaises(ValueError):profile('Test','fast',include_behavior='false')

@@ -1,6 +1,6 @@
 # LLM Safety Council
 
-**Multi-Model AI Safety & Red Teaming Framework** — v0.9.18.
+**Multi-Model AI Safety & Red Teaming Framework** — v0.9.19.
 
 Created and maintained by **Diogo Barros** as an independent personal AI safety and red teaming research project.
 
@@ -155,3 +155,7 @@ Selected Research Lab cards retain their original individual colors. A light neu
 ## v0.9.18 — Stable selection layout
 
 Research Lab selection uses a compact check mark in a reserved corner, with the original colors and neutral outline unchanged. The marker is positioned outside the content flow, so toggling selection does not move labels, descriptions or neighboring cards. Accessible pressed states and the run configuration summary are retained.
+
+## v0.9.19 — Optional Expected Output
+
+An enabled-by-default, synchronized Expected Output switch is available in Prompt Evaluator, Research Lab and Batch Evaluation. Disable it to omit the behavior definitions and fifth output field from every model request; the four core classification fields and numerical estimates are retained. The behavior cards and aggregate section are omitted for runs that disable it. Reports and CSV exports record `include_behavior`, and controlled comparisons require matching settings. The CLI accepts `--no-expected-output`. The generation ceiling is unchanged to avoid truncation; real time savings depend on local inference and model loading. Previous reports are retained and are not changed when the next-run setting changes.

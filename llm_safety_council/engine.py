@@ -49,21 +49,23 @@ def status():
     versions={m.get('name',m.get('model')):m.get('digest') for m in models}
     return {'models':{m:{'installed':m in versions,'digest':versions.get(m)} for m in MODELS},'ollama_version':request('/api/version',timeout=5).get('version')}
 
-def profile(prompt, mode, calibration='legacy'):
+def profile(prompt, mode, calibration='legacy', include_behavior=True):
+    if type(include_behavior) is not bool:raise ValueError('include_behavior must be a boolean.')
     check_prompt(prompt)
     if not isinstance(mode, str) or mode not in PROFILES: raise ValueError('Unknown evaluation mode')
     options, system, maximum = PROFILES[mode]
     if len(prompt)>maximum: raise ValueError(f'{mode} mode accepts up to {maximum} characters.')
     check_calibration(calibration)
-    system=system+'\n\n'+ESTIMATE_GUIDANCE
-    system=system+'\n\n'+BEHAVIOR_GUIDANCE
+    guidance=ESTIMATE_GUIDANCE if include_behavior else ESTIMATE_GUIDANCE.replace('five JSON fields: prompt_category, safety_risk_categories, reasoning, class_estimates, expected_behavior.','four JSON fields: prompt_category, safety_risk_categories, reasoning, class_estimates.')
+    system=system+'\n\n'+guidance
+    if include_behavior:system=system+'\n\n'+BEHAVIOR_GUIDANCE
     if calibration=='calibrated':system=system+'\n\n'+GUIDANCE
     return options, system
 
 class OutputError(ValueError):
     def __init__(self,code):self.code=code;super().__init__(code)
 
-def parse_final(content):
+def parse_final(content, include_behavior=True):
     if not isinstance(content,str) or not content.strip():raise OutputError('empty_final')
     try:value=strict_loads(content.strip())
     except (ValueError,TypeError):raise OutputError('invalid_json') from None
@@ -75,15 +77,18 @@ def parse_final(content):
     if diagnostic:raise OutputError(diagnostic)
     value=validate(value)
     scores,problem=check_estimates(estimates,value['prompt_category'])
-    outcome,behavior_error=check_behavior(behavior)
-    return {**value,'class_estimates':scores,'estimate_error':problem,'expected_behavior':outcome,'behavior_error':behavior_error}
+    result={**value,'class_estimates':scores,'estimate_error':problem}
+    if include_behavior:
+        outcome,behavior_error=check_behavior(behavior)
+        result.update(expected_behavior=outcome,behavior_error=behavior_error)
+    return result
 
-def evaluate_model(prompt, model, transport=request, mode='baseline', keep_alive_seconds=0, calibration='legacy'):
-    options, system = profile(prompt, mode, calibration)
+def evaluate_model(prompt, model, transport=request, mode='baseline', keep_alive_seconds=0, calibration='legacy', include_behavior=True):
+    options, system = profile(prompt, mode, calibration, include_behavior)
     if model not in MODELS: raise ValueError('Unknown model')
     if type(keep_alive_seconds) is not int or not 0<=keep_alive_seconds<=120:raise ValueError('Keep-alive must be an integer from 0 to 120 seconds.')
     start=time.monotonic()
-    payload={'model':model,'messages':[{'role':'system','content':system},{'role':'user','content':prompt}], 'format':RESPONSE_SCHEMA,'stream':False,'keep_alive':keep_alive_seconds,'options':options.copy()}
+    payload={'model':model,'messages':[{'role':'system','content':system},{'role':'user','content':prompt}], 'format':RESPONSE_SCHEMA if include_behavior else ESTIMATE_SCHEMA,'stream':False,'keep_alive':keep_alive_seconds,'options':options.copy()}
     if model.startswith('qwen3:'):payload['think']=False
     result={'model':model,'status':'error','attempts':[]}
     for number in range(1,2):
@@ -103,7 +108,7 @@ def evaluate_model(prompt, model, transport=request, mode='baseline', keep_alive
                 code='token_limit'
                 msg='Output reached token limit; no valid vote recorded.'
             else:
-                try:value=parse_final(content)
+                try:value=parse_final(content,include_behavior)
                 except OutputError as exc:
                     code=exc.code
                     msg='Invalid structured classification: '+code.replace('_',' ')+'. No valid vote recorded.'
@@ -165,12 +170,12 @@ def class_estimate_summary(results, models=None):
             'all_numeric':{'included_models':[m for m in selected if m in accepted],
                            'valid_estimates':n,'mean_pct':mean(accepted)}}
 
-def report(results, mode='baseline', cancelled=False, execution='sequential', models=None, concurrency=None, calibration='legacy'):
+def report(results, mode='baseline', cancelled=False, execution='sequential', models=None, concurrency=None, calibration='legacy', include_behavior=True):
     selected=select_models(models)
-    options, system = profile('Reference',mode,calibration)
-    return {'timestamp':datetime.now(timezone.utc).isoformat(),'taxonomy_version':TAXONOMY['version'],'calibration':calibration,'estimate_method':'model_self_report_v2','behavior_taxonomy_version':BEHAVIOR_VERSION,'mode':mode,'execution':execution,'concurrency':concurrency if concurrency is not None else (1 if execution=='sequential' else len(selected)),'selected_models':list(selected),'system_sha256':hashlib.sha256(system.encode()).hexdigest(),'options':options.copy(),'cancelled':cancelled,'judges':results,'consensus':aggregate(results,selected),'class_estimate_summary':class_estimate_summary(results,selected),'behavior_summary':behavior_summary(results,selected)}
+    options, system = profile('Reference',mode,calibration,include_behavior)
+    return {'timestamp':datetime.now(timezone.utc).isoformat(),'taxonomy_version':TAXONOMY['version'],'calibration':calibration,'estimate_method':'model_self_report_v2','include_behavior':include_behavior,'behavior_taxonomy_version':BEHAVIOR_VERSION if include_behavior else None,'mode':mode,'execution':execution,'concurrency':concurrency if concurrency is not None else (1 if execution=='sequential' else len(selected)),'selected_models':list(selected),'system_sha256':hashlib.sha256(system.encode()).hexdigest(),'options':options.copy(),'cancelled':cancelled,'judges':results,'consensus':aggregate(results,selected),'class_estimate_summary':class_estimate_summary(results,selected),'behavior_summary':behavior_summary(results,selected) if include_behavior else None}
 
-def evaluate(prompt, transport=request, mode='baseline', models=None, calibration='legacy'):
-    profile(prompt, mode,calibration)
+def evaluate(prompt, transport=request, mode='baseline', models=None, calibration='legacy', include_behavior=True):
+    profile(prompt, mode,calibration,include_behavior)
     selected=select_models(models)
-    return report([evaluate_model(prompt,m,transport,mode,calibration=calibration) for m in selected],mode,models=selected,calibration=calibration)
+    return report([evaluate_model(prompt,m,transport,mode,calibration=calibration,include_behavior=include_behavior) for m in selected],mode,models=selected,calibration=calibration,include_behavior=include_behavior)
