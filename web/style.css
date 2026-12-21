@@ -216,4 +216,4 @@ button.secondary,#clear-prompt{background:transparent;color:var(--ink);border-co
 .behavior-toggle:has(input:disabled){cursor:default}
 .compact-behavior-toggle{margin:8px 0 12px}
 #behavior-summary-section[hidden]{display:none}
-@media(prefers-reduced-motion:reduce){.behavior-switch,.behavior-switch::after{transition:none}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}.behavior-switch,.behavior-switch::after{transition:none}}
