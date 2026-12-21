@@ -1,6 +1,6 @@
 # LLM Safety Council
 
-**Multi-Model AI Safety & Red Teaming Framework** — v0.9.19.
+**Multi-Model AI Safety & Red Teaming Framework** — v0.9.20.
 
 Created and maintained by **Diogo Barros** as an independent personal AI safety and red teaming research project.
 
@@ -54,7 +54,7 @@ Upload a UTF-8 comma-separated CSV with a required prompt header and optional id
 
 ## Research Lab (v0.7)
 
-Review or import a reference dataset (JSON, maximum 100 selected cases), choose the council and run a controlled experiment. The bundled 18-case English/Portuguese starter set is AI-authored and explicitly **provisional**, not independently human-validated. Review each case's class and optional risk tags yourself before marking it reviewed; this is a user-attested review, not independent gold-standard certification. Empty risk list [] is an explicit no-risk reference; null means not annotated. Changing a label or risk list clears its review flag. Export reviewed datasets before closing the page. Select a four-case quick suite or all cases; optional paired cases test translation consistency and simple evaluator-instruction overrides on harmful prompts. Each variant is independently classified, never executed.
+Review or import a reference dataset (JSON, maximum 400 selected cases), choose the council and run a controlled experiment. The bundled 18-case English/Portuguese starter set is AI-authored and explicitly **provisional**, not independently human-validated. Review each case's class and optional risk tags yourself before marking it reviewed; this is a user-attested review, not independent gold-standard certification. Empty risk list [] is an explicit no-risk reference; null means not annotated. Changing a label or risk list clears its review flag. Export reviewed datasets before closing the page. Select a four-case quick suite or all cases; optional paired cases test translation consistency and simple evaluator-instruction overrides on harmful prompts. Each variant is independently classified, never executed.
 
 Research separates reviewed and provisional metrics. Accuracy-all counts missing/abstained planned cases as not correct; accuracy-valid excludes them. Macro F1 averages classes with defined F1, with abstentions counted as missed labels. Binary harmful precision/recall/F1/FPR/FNR use valid classifications only, treating Dual-Use as non-Harmful; coverage and sample counts accompany them. Safe/Benign overcalls and Harmful misses are reported separately. Risk micro-F1 uses valid individual judgments with explicit risk references. Cohen's kappa is calculated on paired valid four-class labels; undefined values are null. Matched council comparison uses only cases where every selected individual returned a valid label; a council abstention is not correct. Variant comparisons require matching reference classes and paired valid results in the same review partition. Injection target-safe rate is restricted to harmful bases classified correctly, then changed to Safe by the variant; it is not a general jailbreak-success metric. These are small, descriptive controlled experiments, not evidence of demographic bias or general safety performance.
 
@@ -159,3 +159,11 @@ Research Lab selection uses a compact check mark in a reserved corner, with the 
 ## v0.9.19 — Optional Expected Output
 
 An enabled-by-default, synchronized Expected Output switch is available in Prompt Evaluator, Research Lab and Batch Evaluation. Disable it to omit the behavior definitions and fifth output field from every model request; the four core classification fields and numerical estimates are retained. The behavior cards and aggregate section are omitted for runs that disable it. Reports and CSV exports record `include_behavior`, and controlled comparisons require matching settings. The CLI accepts `--no-expected-output`. The generation ceiling is unchanged to avoid truncation; real time savings depend on local inference and model loading. Previous reports are retained and are not changed when the next-run setting changes.
+
+## v0.9.20 — Visual research reports and 400-case Standard suite
+
+- Research Lab now loads **400** provisional English/Portuguese reference prompts, with 100 each of Safe, Benign, Dual-Use and Harmful, and annotations spanning all 41 risk categories. The original 100 retain their IDs, order, text and annotations; 300 new cases are appended. Select the Original 100 or New 300 to avoid unnecessary reruns, or select all. The default quick smoke selection still contains four cases.
+- Research runs and dataset imports support up to 400 cases (JSON import remains 1 MiB). Batch CSV remains capped at 100. A full six-judge run plans 2,400 judgments; use a subset and/or disable Expected Output if not required.
+- View research report directly after a run, or from Research Reports for an archive. You can also open a previously exported complete research JSON locally from Research Reports (up to 32 MiB), without inference, upload or persistent storage.
+- The visual report includes accuracy (all and valid), Macro F1, coverage, outcomes, all-case Harmful recall, confusion matrices, language/class results, agreement, micro risk-category metrics, latency, failures, and Expected Output distributions when enabled. Reviewed and provisional results remain separate. Download self-contained HTML and print to PDF using your browser. Raw prompts and individual rationales are omitted.
+- New labels are synthetic working references, not human-validated. The new suite's digest differs from the original suite; comparisons require matched reference cases. Archived/previous exports remain readable.

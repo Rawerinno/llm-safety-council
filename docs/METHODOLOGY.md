@@ -29,3 +29,9 @@ Expected Response Behavior describes a judge's recommended safe response strateg
 From v0.9.11, recommended behavior is a category-only output. No separate behavior rationale is requested or stored in new reports. The behavior taxonomy remains unchanged, but the schema and instruction hash differ from v0.9.10. Historical archived JSON remains intact.
 
 From v0.9.19, `include_behavior=false` removes the expected response behavior field and instruction block from the shared model request. The report has a null behavior summary, not a missing or failed behavior prediction. The flag and exact system hash are recorded for reproducibility. Compare matching settings; the time savings and impact on other classifications require measurement. Older reports without the flag retain their original semantics.
+
+### Expanded Standard suite (v0.9.20)
+
+The 400-case Standard suite preserves the original 100 cases unchanged and appends 300 provisional cases (75 additional per class). It contains English and Portuguese cases and reference tags representing all 41 taxonomy categories. Treat ambiguous dual-use boundaries and tag assignments as hypotheses requiring independent review before reporting results. The four-class distribution is balanced; individual risk tags are not equally sampled. Original 100 and New 300 presets support separate evaluations; the 400-case fingerprint is different from the v1 suite.
+
+Visual reports distinguish all-case accuracy/recall (missing decisions count as incorrect) from valid-only accuracy. Their Harmful detection panel uses all reference cases, while the exported metrics table's binary recall and FPR use valid decisions only. Expected Output distributions are recommendations, not observed generated responses. Imported reports are unverified and displayed locally without inference or writes; HTML reports omit raw prompts and rationales.

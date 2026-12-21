@@ -20,15 +20,17 @@ class HTTPTests(unittest.TestCase):
                     req=urllib.request.Request(origin+path,data=json.dumps(data).encode(),headers={'Origin':src,'Content-Type':'application/json'})
                     with urllib.request.urlopen(req,timeout=2) as r: return r.status,json.load(r)
                 with urllib.request.urlopen(origin,timeout=2) as r:
-                    page=r.read();self.assertIn(b'V0.9.19',page);self.assertIn(b'Diogo Barros',page);self.assertIn(b'id="guide-privacy"',page);self.assertIn(b'id="guide-model-table"',page)
+                    page=r.read();self.assertIn(b'V0.9.20',page);self.assertIn(b'Diogo Barros',page);self.assertIn(b'id="guide-privacy"',page);self.assertIn(b'id="guide-model-table"',page)
                 for mark in ('meta','qwen','gemma','mistral','microsoft','ibm'):
                     with urllib.request.urlopen(origin+'/assets/model-logos/'+mark+'.svg',timeout=2) as r:
                         self.assertEqual(r.headers.get_content_type(),'image/svg+xml');self.assertIn(b'<svg',r.read())
                 with self.assertRaises(urllib.error.HTTPError) as e: get('/assets/model-logos/unknown.svg')
                 self.assertEqual(e.exception.code,404)
                 tax=get('/api/taxonomy');self.assertEqual(len(tax['safety_risk_categories']),41);self.assertEqual(len(tax['expected_response_behaviors']),7)
-                self.assertEqual(len(get('/api/research/standard')['cases']),100)
+                self.assertEqual(len(get('/api/research/standard')['cases']),400)
                 with urllib.request.urlopen(origin+'/analysis.js',timeout=2) as r:self.assertIn(b'renderOptimization',r.read())
+                with urllib.request.urlopen(origin+'/report.js',timeout=2) as r:self.assertIn(b'buildResearchReport',r.read())
+                with urllib.request.urlopen(origin+'/report.css',timeout=2) as r:self.assertIn(b'rp-report',r.read())
                 with urllib.request.urlopen(origin,timeout=2) as r:
                     self.assertEqual(r.headers['X-Frame-Options'],'DENY');self.assertIn("object-src 'none'",r.headers['Content-Security-Policy'])
                 for raw in [b'{"prompt":"a","prompt":"b"}',b'{"prompt":"a","x":NaN}',b'{"prompt":"a","x":1e309}',b'{"prompt":"\\ud800"}',b'{"prompt":"a","x":'+b'['*40+b'0'+b']'*40+b'}',b'[]']:

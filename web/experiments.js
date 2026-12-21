@@ -21,7 +21,7 @@ function archiveOption(id,prefer=''){
 function expControls(){
  $('exp-compare').disabled=!$('exp-a').value||!$('exp-b').value||$('exp-a').value===$('exp-b').value;
  $('exp-calibration').disabled=$('exp-compare').disabled;
- $('report-html').disabled=!$('report-run').value;$('report-json').disabled=!$('report-run').value;
+ $('report-view').disabled=!$('report-run').value;$('report-html').disabled=!$('report-run').value;$('report-json').disabled=!$('report-run').value;
 }
 async function refreshArchives(){
  try{

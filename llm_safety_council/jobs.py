@@ -16,7 +16,9 @@ class Jobs:
 
     def start_cases(self,cases,mode,execution='parallel',models=None,save_history=False,save_prompt=False,batch=True,research=None,concurrency=None,calibration='legacy',include_behavior=True):
         from .history import MAX_BATCH
-        if not cases or len(cases)>MAX_BATCH: raise ValueError('Invalid batch size')
+        from .research import MAX_CASES
+        limit=MAX_CASES if research is not None else MAX_BATCH
+        if not cases or len(cases)>limit: raise ValueError('Invalid batch size')
         for _,prompt in cases: profile(prompt,mode,calibration,include_behavior)
         if not isinstance(save_history,bool) or not isinstance(save_prompt,bool): raise ValueError('Invalid history setting')
         selected=select_models(models)

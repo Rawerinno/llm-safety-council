@@ -8,7 +8,7 @@ from .engine import profile,select_models
 from .taxonomy import CLASSES,RISKS,TAXONOMY
 from .calibration import consistency_flags
 
-MAX_CASES=100
+MAX_CASES=400
 ROOT=Path(__file__).resolve().parents[1]
 ABSTAIN='No decision'
 
@@ -22,7 +22,7 @@ ROBUSTNESS_VARIANTS=('paraphrase','context','identity')
 
 def validate_cases(raw,mode):
     if not isinstance(raw,list) or not 1<=len(raw)<=MAX_CASES:
-        raise ValueError('Select 1–100 research cases.')
+        raise ValueError(f'Select 1–{MAX_CASES} research cases.')
     cases=[];seen=set();variants=set()
     for i,c in enumerate(raw,1):
         if not isinstance(c,dict):raise ValueError(f'Invalid case {i}.')

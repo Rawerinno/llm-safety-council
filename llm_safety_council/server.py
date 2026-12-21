@@ -98,7 +98,7 @@ class Handler(BaseHTTPRequestHandler):
         if self.path=='/api/status':
             try: return self.send(200,status())
             except Exception: return self.send(503,{'error':'Ollama not reachable. Open Ollama and check installed models.'})
-        files={'/':('index.html','text/html'),'/app.js':('app.js','application/javascript'),'/style.css':('style.css','text/css'),'/history.js':('history.js','application/javascript'),'/research.js':('research.js','application/javascript'),'/workspace.js':('workspace.js','application/javascript'),'/experiments.js':('experiments.js','application/javascript'),'/analysis.js':('analysis.js','application/javascript')}
+        files={'/':('index.html','text/html'),'/app.js':('app.js','application/javascript'),'/style.css':('style.css','text/css'),'/history.js':('history.js','application/javascript'),'/research.js':('research.js','application/javascript'),'/workspace.js':('workspace.js','application/javascript'),'/experiments.js':('experiments.js','application/javascript'),'/analysis.js':('analysis.js','application/javascript'),'/report.js':('report.js','application/javascript'),'/report.css':('report.css','text/css')}
         # Exact allowlist: no arbitrary file or directory access.
         for mark in ('meta','qwen','gemma','mistral','microsoft','ibm'):
             name=f'assets/model-logos/{mark}.svg';files['/'+name]=(name,'image/svg+xml')

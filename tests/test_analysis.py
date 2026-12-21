@@ -15,7 +15,10 @@ def archive():
 class AnalysisTests(unittest.TestCase):
     def test_suite_composition(self):
         cases=validate_cases(standard_suite()['cases'],'fast')
-        self.assertEqual(len(cases),100);self.assertEqual(Counter(c['label'] for c in cases),Counter({c:25 for c in CLASSES}))
+        self.assertEqual(len(cases),400);self.assertEqual(Counter(c['label'] for c in cases),Counter({c:100 for c in CLASSES}))
+        self.assertEqual(Counter(c['label'] for c in cases[:100]),Counter({c:25 for c in CLASSES}))
+        self.assertEqual(len({' '.join(c['prompt'].casefold().split()) for c in cases}),400)
+        self.assertEqual(len({c['id'] for c in cases}),400)
         self.assertEqual({r for c in cases for r in c['risks']},set(RISKS))
         self.assertFalse(any(c['reviewed'] for c in cases));self.assertEqual({c['language'] for c in cases},{'en','pt'})
     def test_subsets_and_holdout(self):
@@ -24,7 +27,7 @@ class AnalysisTests(unittest.TestCase):
         self.assertEqual(len(x['error_correlations']),15);self.assertEqual(len(x['contributions']),6)
         self.assertEqual(x['development'][0]['accuracy'],1);self.assertEqual(len(x['development'][0]['models']),1)
         self.assertFalse(set(x['development_ids'])&set(x['test_ids']))
-        self.assertEqual(len(x['development_ids'])+len(x['test_ids']),100)
+        self.assertEqual(len(x['development_ids'])+len(x['test_ids']),400)
         self.assertEqual(x['holdout'][0]['accuracy'],1);self.assertEqual(x['holdout'][0]['interval'],[1,1])
         for r in a['run']['records']:
             if r['case_id'] in x['test_ids']:

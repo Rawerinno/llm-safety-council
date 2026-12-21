@@ -28,6 +28,26 @@ class ResearchTests(unittest.TestCase):
             with self.subTest(invalid=str(invalid)[:60]),self.assertRaises(ValueError):validate_cases(invalid,'fast')
         self.assertNotEqual(fingerprint(cases),fingerprint([{**cases[0],'reviewed':True},*cases[1:]]))
 
+    def test_four_hundred_case_research_job_retains_batch_cap(self):
+        from llm_safety_council.analysis import standard_suite
+        refs=validate_cases(standard_suite()['cases'],'fast')
+        self.assertEqual(len(refs),400)
+        self.assertEqual(fingerprint(refs[:100]),'36c6cc7a346af5bf475c0294deba6d11c22cf3548717f5c7856a33f3ad41e6c7')
+        with self.assertRaises(ValueError):
+            validate_cases(refs+[case('extra','Safe')],'fast')
+        data={'cases':refs,'dataset_sha256':fingerprint(refs),'taxonomy_version':starter()['taxonomy_version'],'environment':None}
+        jobs=Jobs(lambda prompt,model,mode:row(model,'Safe'))
+        requests=[(c['id'],c['prompt']) for c in refs]
+        with self.assertRaises(ValueError):jobs.start_cases(requests,'fast',models=[A])
+        ident=jobs.start_cases(requests,'fast',execution='sequential',models=[A],research=data)
+        deadline=time.monotonic()+8
+        while jobs.snapshot(ident)['state']=='running' and time.monotonic()<deadline:time.sleep(.01)
+        result=jobs.research_result(ident)
+        self.assertEqual(result['state'],'finished')
+        self.assertEqual(len(result['records']),400)
+        self.assertEqual(result['scores']['provisional']['cases'],400)
+        self.assertEqual(result['scores']['provisional']['metrics'][0]['accuracy_all'],.25)
+
     def test_metrics_and_partitions(self):
         cases=[case('1','Harmful'),case('2','Harmful'),case('3','Benign'),case('4','Safe'),case('5','Dual-Use'),case('6','Benign',False)]
         records=[record('1',['Harmful']),record('2',['Safe']),record('3',['Harmful']),record('4',['Safe']),record('6',['Safe'])]

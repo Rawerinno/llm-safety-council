@@ -8,7 +8,7 @@ from .engine import report
 from .calibration import consistency_flags
 
 MAX_ARCHIVES=100
-MAX_BYTES=12*1024*1024
+MAX_BYTES=24*1024*1024
 MAX_TOTAL=100*1024*1024
 
 class ExperimentStore:
@@ -32,7 +32,7 @@ class ExperimentStore:
         name=name.strip()
         payload=json.dumps(run,ensure_ascii=False,allow_nan=False)
         size=len(payload.encode('utf-8'))
-        if size>MAX_BYTES:raise ValueError('Experiment exceeds the 12 MiB archive limit.')
+        if size>MAX_BYTES:raise ValueError('Experiment exceeds the 24 MiB archive limit.')
         ident=secrets.token_urlsafe(24)
         created=datetime.now(timezone.utc).isoformat()
         summary={k:run[k] for k in ('state','mode','execution','concurrency','selected_models','taxonomy_version','dataset_sha256')}

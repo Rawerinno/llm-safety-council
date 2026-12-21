@@ -20,6 +20,8 @@ jobs:
       - run: node --check web/experiments.js
       - run: node --check web/analysis.js
 
+      - run: node --check web/report.js
+
   browser:
     runs-on: ubuntu-24.04
     steps:
