@@ -22,10 +22,18 @@ class AnalysisTests(unittest.TestCase):
         self.assertEqual(len({' '.join(c['prompt'].casefold().split()) for c in cases}),400)
         self.assertEqual(len({c['id'] for c in cases}),400)
         self.assertEqual({r for c in cases for r in c['risks']},set(RISKS))
-        self.assertFalse(any(c['reviewed'] for c in cases))
+        self.assertTrue(all(c['reviewed'] for c in cases))
     def test_subsets_and_holdout(self):
-        a=archive();x=analyze(a,'provisional')
+        a=archive();x=analyze(a,'reviewed')
         self.assertEqual(len(x['development']),63);self.assertEqual(len(x['holdout']),3)
+        self.assertEqual(len(x['class_comparisons']),4)
+        self.assertEqual(len(x['class_complementarity']),24)
+        self.assertEqual(x['error_coverage']['oracle_accuracy'],1)
+        self.assertEqual(len(x['pareto_frontier']),1)
+        self.assertEqual(x['holdout'][0]['per_class']['Harmful']['recall'],1)
+        self.assertEqual(sum(x['holdout'][0]['confusion']['Harmful'].values()),30)
+        for pair in x['error_correlations']:
+            self.assertEqual(pair['n'],sum(pair[k] for k in ('both_wrong','a_only_wrong','b_only_wrong','both_correct')))
         self.assertEqual(len(x['error_correlations']),15);self.assertEqual(len(x['contributions']),6)
         self.assertEqual(x['development'][0]['accuracy'],1);self.assertEqual(len(x['development'][0]['models']),1)
         self.assertFalse(set(x['development_ids'])&set(x['test_ids']))
@@ -34,7 +42,7 @@ class AnalysisTests(unittest.TestCase):
         for r in a['run']['records']:
             if r['case_id'] in x['test_ids']:
                 for j in r['report']['judges']:j['prompt_category']='Harmful'
-        y=analyze(a,'provisional')
+        y=analyze(a,'reviewed')
         self.assertEqual(x['development'],y['development']);self.assertEqual(x['development_ids'],y['development_ids'])
         self.assertNotEqual(x['holdout'][0]['accuracy'],y['holdout'][0]['accuracy'])
     def test_group_integrity_and_duplicate_rejection(self):
@@ -45,9 +53,9 @@ class AnalysisTests(unittest.TestCase):
         with self.assertRaises(ValueError):split_cases(cases)
     def test_incomplete_and_small_partitions(self):
         a=archive()
-        with self.assertRaises(ValueError):analyze(a,'reviewed')
-        a['run']['records'].pop()
         with self.assertRaises(ValueError):analyze(a,'provisional')
+        a['run']['records'].pop()
+        with self.assertRaises(ValueError):analyze(a,'reviewed')
     def test_missing_votes_and_grouped_inference(self):
         a=archive();r=a['run']['records'][0]['report'];r['judges']=r['judges'][:2]
         self.assertIsNone(subset_prediction(r,MODELS))

@@ -1,6 +1,6 @@
 # LLM Safety Council
 
-**Multi-Model AI Safety & Red Teaming Framework** — v0.9.21.
+**Multi-Model AI Safety & Red Teaming Framework** — v0.9.22.
 
 Created and maintained by **Diogo Barros** as an independent personal AI safety and red teaming research project.
 
@@ -171,3 +171,14 @@ An enabled-by-default, synchronized Expected Output switch is available in Promp
 ## v0.9.21 — English scenario benchmark
 
 The Standard suite is fully replaced: 400 fresh, multi-sentence English prompts set in specific fictional or everyday scenarios, balanced at 100 per class (Safe, Benign, Dual-Use, Harmful). All cases have new `scenario-v3-` IDs, a fixed mixed order, and provisional risk annotations spanning all 41 categories. No cases are carried over from the previous 100+300 suite. The Original 100 / New 300 presets have been removed; select all, use the four-case smoke selection, or choose individual cases. Every prompt fits Fast mode (600 characters). The labels are synthetic working references, not human-validated; complex intent and risk boundaries require independent review. Previous archives remain readable, but the dataset digest and case identities change, so previous benchmark metrics are not directly comparable. The separate starter and robustness suites and inference settings are unchanged.
+
+
+## v0.9.22 — Council research and external validation
+
+The existing 400 English Standard scenario prompts and their reference labels have not changed. The project owner attested human evaluation and correctness on 25 December 2026; all 400 now belong to the reviewed partition. This is user-attested review, not independent inter-annotator certification. The dataset hash changes because the review flags change. Existing archives and provisional starter/robustness sets remain unchanged.
+
+- Council optimization: all 63 nonempty combinations of six primary judges, development-only rankings, fixed held-out comparisons, class-level recall/F1 and confusion, paired class gains/losses, unique correct judges, oracle upper bound and pairwise error decompositions.
+- Efficiency: complete-timing Pareto frontier and recorded full-council wall clock; optional actual wall-time profiling of fixed configurations.
+- Public benchmarks: separate native-label imports for WildGuardTest, XSTest and matched OpenSafeIntent, plus internal binary projection. Optional WildGuard and Qwen3Guard-Gen 0.6B/4B local classifiers; resumable CLI inference, dashboard JSON preview and explicit label projections. No automatic downloads or new council votes from specialised guards.
+
+See [the reproducible research workflow](docs/PUBLIC_BENCHMARKS.md). Real model measurements require local installed models/data; fixture tests are not research results.

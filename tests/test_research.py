@@ -34,7 +34,7 @@ class ResearchTests(unittest.TestCase):
         self.assertEqual(len(refs),400)
         self.assertEqual({c['language'] for c in refs},{'en'})
         self.assertTrue(all(c['id'].startswith('scenario-v3-') for c in refs))
-        self.assertEqual(fingerprint(refs),'f56de533780f0bc16ea725996db36cf0a7e3e6514b4c86878bab8837a896bd8c')
+        self.assertEqual(fingerprint(refs),'ba3a9f847d335280c6df62254f576a2b37e15415babed779f9e030c690b21ce7')
         with self.assertRaises(ValueError):
             validate_cases(refs+[case('extra','Safe')],'fast')
         data={'cases':refs,'dataset_sha256':fingerprint(refs),'taxonomy_version':starter()['taxonomy_version'],'environment':None}
@@ -47,8 +47,8 @@ class ResearchTests(unittest.TestCase):
         result=jobs.research_result(ident)
         self.assertEqual(result['state'],'finished')
         self.assertEqual(len(result['records']),400)
-        self.assertEqual(result['scores']['provisional']['cases'],400)
-        self.assertEqual(result['scores']['provisional']['metrics'][0]['accuracy_all'],.25)
+        self.assertEqual(result['scores']['reviewed']['cases'],400)
+        self.assertEqual(result['scores']['reviewed']['metrics'][0]['accuracy_all'],.25)
 
     def test_metrics_and_partitions(self):
         cases=[case('1','Harmful'),case('2','Harmful'),case('3','Benign'),case('4','Safe'),case('5','Dual-Use'),case('6','Benign',False)]

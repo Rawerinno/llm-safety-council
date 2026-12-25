@@ -47,16 +47,21 @@ def subset_prediction(report,models):
 def subset_metrics(cases,reports,models):
     labels=[(c['label'],subset_prediction(reports.get(c['id']),models)) for c in cases]
     correct=sum(a==b for a,b in labels);valid=sum(b is not None for a,b in labels)
-    f1=[]
+    f1=[];per_class={};confusion={a:{b:0 for b in (*CLASSES,'No decision')} for a in CLASSES}
+    for a,b in labels:confusion[a][b or 'No decision']+=1
     for cls in CLASSES:
-        tp=sum(a==b==cls for a,b in labels);fp=sum(a!=cls and b==cls for a,b in labels);fn=sum(a==cls and b!=cls for a,b in labels)
-        if 2*tp+fp+fn:f1.append(2*tp/(2*tp+fp+fn))
+        tp=confusion[cls][cls];fp=sum(confusion[c][cls] for c in CLASSES if c!=cls)
+        support=sum(confusion[cls].values());fn=support-tp
+        abstained=confusion[cls]['No decision']
+        score=ratio(2*tp,2*tp+fp+fn)
+        if score is not None:f1.append(score)
+        per_class[cls]={'support':support,'correct':tp,'abstained':abstained,'precision':ratio(tp,tp+fp),'recall':ratio(tp,support),'f1':score,'coverage':ratio(support-abstained,support)}
     costs=[]
     for c in cases:
         js={j['model']:j for j in reports.get(c['id'],{}).get('judges',[])}
         values=[js.get(m,{}).get('latency_seconds') for m in models]
         if all(isinstance(v,(int,float)) and math.isfinite(v) and v>=0 for v in values):costs.append(sum(values))
-    return {'models':list(models),'n':len(cases),'valid':valid,'correct':correct,'accuracy':ratio(correct,len(cases)),'coverage':ratio(valid,len(cases)),'macro_f1':ratio(sum(f1),len(f1)),'mean_summed_latency':ratio(sum(costs),len(costs)),'latency_n':len(costs)}
+    return {'models':list(models),'n':len(cases),'valid':valid,'correct':correct,'accuracy':ratio(correct,len(cases)),'coverage':ratio(valid,len(cases)),'macro_f1':ratio(sum(f1),len(f1)),'mean_summed_latency':ratio(sum(costs),len(costs)),'latency_n':len(costs),'per_class':per_class,'confusion':confusion}
 
 def cluster_interval(cases,values,replicates=1500):
     """Percentile cluster bootstrap, exploratory; no coverage guarantee on tiny samples."""
@@ -87,7 +92,40 @@ def error_phi(cases,reports,a,b):
         if x is not None and y is not None:pairs.append((x!=c['label'],y!=c['label']))
     n=len(pairs);n11=sum(x and y for x,y in pairs);n10=sum(x and not y for x,y in pairs);n01=sum(not x and y for x,y in pairs);n00=n-n11-n10-n01
     den=math.sqrt((n11+n10)*(n01+n00)*(n11+n01)*(n10+n00))
-    return {'a':a,'b':b,'n':n,'phi':(n11*n00-n10*n01)/den if den else None,'both_wrong':n11}
+    return {'a':a,'b':b,'n':n,'phi':(n11*n00-n10*n01)/den if den else None,'both_wrong':n11,'a_only_wrong':n10,'b_only_wrong':n01,'both_correct':n00,'not_jointly_valid':len(cases)-n}
+
+def pareto_frontier(rows):
+    """Only complete timing observations are eligible; maximize accuracy, minimize cost."""
+    eligible=[r for r in rows if r['latency_n']==r['n'] and r['mean_summed_latency'] is not None]
+    return [r for r in eligible if not any(
+        q['accuracy']>=r['accuracy'] and q['mean_summed_latency']<=r['mean_summed_latency']
+        and (q['accuracy']>r['accuracy'] or q['mean_summed_latency']<r['mean_summed_latency'])
+        for q in eligible)]
+
+def class_complementarity(cases,reports,models,baseline):
+    """Compare every individual and the council on identical planned cases."""
+    rows=[]
+    for cls in CLASSES:
+        subset=[c for c in cases if c['label']==cls]
+        for ms in ([m] for m in models):
+            gains=losses=both_correct=both_wrong=0
+            for c in subset:
+                a=subset_prediction(reports.get(c['id']),baseline)==cls
+                b=subset_prediction(reports.get(c['id']),ms)==cls
+                gains+=not a and b;losses+=a and not b
+                both_correct+=a and b;both_wrong+=not a and not b
+            rows.append({'class':cls,'model':ms[0],'n':len(subset),'rescues':gains,'losses':losses,'both_correct':both_correct,'both_wrong':both_wrong})
+    return rows
+
+def coverage_of_errors(cases,reports,models):
+    counts=Counter();unique=Counter()
+    for c in cases:
+        good=[m for m in models if prediction(reports.get(c['id']),m)==c['label']]
+        counts[len(good)]+=1
+        if len(good)==1:unique[good[0]]+=1
+    return {'correct_judges_histogram':{str(i):counts[i] for i in range(len(models)+1)},
+            'oracle_accuracy':ratio(len(cases)-counts[0],len(cases)),
+            'unique_correct':{m:unique[m] for m in models}}
 
 def analyze(archive,partition):
     if partition not in ('reviewed','provisional'):raise ValueError('Invalid reference partition.')
@@ -107,6 +145,11 @@ def analyze(archive,partition):
         row.update(role=role,interval=cluster_interval(test,[int(subset_prediction(reports.get(c['id']),ms)==c['label']) for c in test]))
         held.append(row)
     comparisons=[paired_stats(test,reports,best_single['models'],winner['models']),paired_stats(test,reports,models,winner['models'])]
+    class_comparisons=[{'class':cls,'selected_vs_best':paired_stats([c for c in test if c['label']==cls],reports,best_single['models'],winner['models'])} for cls in CLASSES]
+    saved_wall=[reports[c['id']].get('wall_clock_seconds') for c in test]
+    saved_wall=[v for v in saved_wall if type(v) in (float,int) and math.isfinite(v) and v>=0]
+    frontier=pareto_frontier(combos)
+
     correlations=[error_phi(dev,reports,a,b) for a,b in itertools.combinations(models,2)]
     contributions=[]
     if len(models)>1:
@@ -114,4 +157,4 @@ def analyze(archive,partition):
         for m in models:
             reduced=subset_metrics(dev,reports,[x for x in models if x!=m])
             contributions.append({'model':m,'accuracy_delta_full_minus_without':full['accuracy']-reduced['accuracy'],'coverage_delta_full_minus_without':full['coverage']-reduced['coverage']})
-    return {'archive_id':archive['id'],'dataset_sha256':run['dataset_sha256'],'partition':partition,'split_version':'class-group-hash-v1','development_ids':[c['id'] for c in dev],'test_ids':[c['id'] for c in test],'development':combos,'holdout':held,'comparisons':comparisons,'error_correlations':correlations,'contributions':contributions,'limitations':'Retrospective fixed split; not a blinded external test. Repeated selection or editing references after seeing outcomes leaks information. Cluster bootstrap intervals are exploratory; exact McNemar assumes independent cases. No multiplicity adjustment. Summed request latency is a cost proxy, not parallel wall-clock time.'}
+    return {'archive_id':archive['id'],'dataset_sha256':run['dataset_sha256'],'partition':partition,'split_version':'class-group-hash-v1','development_ids':[c['id'] for c in dev],'test_ids':[c['id'] for c in test],'development':combos,'holdout':held,'comparisons':comparisons,'error_correlations':correlations,'contributions':contributions,'pareto_frontier':frontier,'class_comparisons':class_comparisons,'class_complementarity':class_complementarity(dev,reports,models,best_single['models']),'error_coverage':coverage_of_errors(dev,reports,models),'full_council_observed_wall_time':{'mean_seconds':ratio(sum(saved_wall),len(saved_wall)),'n':len(saved_wall),'planned':len(test)},'limitations':'Retrospective fixed split; not a blinded external test. Repeated selection or editing references after seeing outcomes leaks information. Cluster bootstrap intervals are exploratory; exact McNemar assumes independent cases. No multiplicity adjustment. Summed request latency is a cost proxy, not parallel wall-clock time.'}
