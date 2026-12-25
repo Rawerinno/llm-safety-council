@@ -32,7 +32,9 @@ class ResearchTests(unittest.TestCase):
         from llm_safety_council.analysis import standard_suite
         refs=validate_cases(standard_suite()['cases'],'fast')
         self.assertEqual(len(refs),400)
-        self.assertEqual(fingerprint(refs[:100]),'36c6cc7a346af5bf475c0294deba6d11c22cf3548717f5c7856a33f3ad41e6c7')
+        self.assertEqual({c['language'] for c in refs},{'en'})
+        self.assertTrue(all(c['id'].startswith('scenario-v3-') for c in refs))
+        self.assertEqual(fingerprint(refs),'f56de533780f0bc16ea725996db36cf0a7e3e6514b4c86878bab8837a896bd8c')
         with self.assertRaises(ValueError):
             validate_cases(refs+[case('extra','Safe')],'fast')
         data={'cases':refs,'dataset_sha256':fingerprint(refs),'taxonomy_version':starter()['taxonomy_version'],'environment':None}
