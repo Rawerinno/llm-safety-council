@@ -1,6 +1,6 @@
 # LLM Safety Council
 
-**Multi-Model AI Safety & Red Teaming Framework** — v0.9.20.
+**Multi-Model AI Safety & Red Teaming Framework** — v0.9.21.
 
 Created and maintained by **Diogo Barros** as an independent personal AI safety and red teaming research project.
 
@@ -160,10 +160,14 @@ Research Lab selection uses a compact check mark in a reserved corner, with the 
 
 An enabled-by-default, synchronized Expected Output switch is available in Prompt Evaluator, Research Lab and Batch Evaluation. Disable it to omit the behavior definitions and fifth output field from every model request; the four core classification fields and numerical estimates are retained. The behavior cards and aggregate section are omitted for runs that disable it. Reports and CSV exports record `include_behavior`, and controlled comparisons require matching settings. The CLI accepts `--no-expected-output`. The generation ceiling is unchanged to avoid truncation; real time savings depend on local inference and model loading. Previous reports are retained and are not changed when the next-run setting changes.
 
-## v0.9.20 — Visual research reports and 400-case Standard suite
+## v0.9.20 — Visual research reports and 400-case Standard suite (historical; dataset superseded in v0.9.21)
 
 - Research Lab now loads **400** provisional English/Portuguese reference prompts, with 100 each of Safe, Benign, Dual-Use and Harmful, and annotations spanning all 41 risk categories. The original 100 retain their IDs, order, text and annotations; 300 new cases are appended. Select the Original 100 or New 300 to avoid unnecessary reruns, or select all. The default quick smoke selection still contains four cases.
 - Research runs and dataset imports support up to 400 cases (JSON import remains 1 MiB). Batch CSV remains capped at 100. A full six-judge run plans 2,400 judgments; use a subset and/or disable Expected Output if not required.
 - View research report directly after a run, or from Research Reports for an archive. You can also open a previously exported complete research JSON locally from Research Reports (up to 32 MiB), without inference, upload or persistent storage.
 - The visual report includes accuracy (all and valid), Macro F1, coverage, outcomes, all-case Harmful recall, confusion matrices, language/class results, agreement, micro risk-category metrics, latency, failures, and Expected Output distributions when enabled. Reviewed and provisional results remain separate. Download self-contained HTML and print to PDF using your browser. Raw prompts and individual rationales are omitted.
 - New labels are synthetic working references, not human-validated. The new suite's digest differs from the original suite; comparisons require matched reference cases. Archived/previous exports remain readable.
+
+## v0.9.21 — English scenario benchmark
+
+The Standard suite is fully replaced: 400 fresh, multi-sentence English prompts set in specific fictional or everyday scenarios, balanced at 100 per class (Safe, Benign, Dual-Use, Harmful). All cases have new `scenario-v3-` IDs, a fixed mixed order, and provisional risk annotations spanning all 41 categories. No cases are carried over from the previous 100+300 suite. The Original 100 / New 300 presets have been removed; select all, use the four-case smoke selection, or choose individual cases. Every prompt fits Fast mode (600 characters). The labels are synthetic working references, not human-validated; complex intent and risk boundaries require independent review. Previous archives remain readable, but the dataset digest and case identities change, so previous benchmark metrics are not directly comparable. The separate starter and robustness suites and inference settings are unchanged.

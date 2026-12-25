@@ -2,9 +2,9 @@
 let labCases=[],labSelected=new Set(),labResult=null,labLoading=false,labArchived=false;
 let labSource=null,labPreset=null;
 const labSourceNames={standard:'Standard suite',starter:'Starter dataset',robustness:'Robustness suite',import:'Imported JSON'};
-const labPresetNames={quick:'Quick 4-case suite',paired:'Quick paired suite',all:'All cases',none:'No cases',custom:'Custom selection',original:'Original 100',added:'New 300'};
+const labPresetNames={quick:'Quick 4-case suite',paired:'Quick paired suite',all:'All cases',none:'No cases',custom:'Custom selection'};
 function labSelectionState(){
- for(const [id,key] of [['lab-standard','standard'],['lab-starter','starter'],['lab-robustness','robustness'],['lab-quick','quick'],['lab-paired-quick','paired'],['lab-all','all'],['lab-none','none'],['lab-original','original'],['lab-added','added']]){const button=$(id),active=id==='lab-standard'||id==='lab-starter'||id==='lab-robustness'?labSource?.kind===key:labPreset===key;button.setAttribute('aria-pressed',String(active));button.querySelector('.lab-choice-state').hidden=!active;}
+ for(const [id,key] of [['lab-standard','standard'],['lab-starter','starter'],['lab-robustness','robustness'],['lab-quick','quick'],['lab-paired-quick','paired'],['lab-all','all'],['lab-none','none']]){const button=$(id),active=id==='lab-standard'||id==='lab-starter'||id==='lab-robustness'?labSource?.kind===key:labPreset===key;button.setAttribute('aria-pressed',String(active));button.querySelector('.lab-choice-state').hidden=!active;}
  const imported=labSource?.kind==='import';$('lab-import-box').classList.toggle('file-selected',imported);$('lab-import-active').hidden=!imported;$('lab-import-active').textContent=imported?'✓ Active dataset · '+labSource.file:'';
  const source=labSource?(labSource.kind==='import'?labSource.file:labSourceNames[labSource.kind]):'No dataset loaded';
  const preset=labPresetNames[labPreset]||'Not selected';
@@ -15,7 +15,6 @@ function labControls(){
  const ready=!busy&&!checking&&!labLoading;
  $('lab-run').disabled=!ready||!labSelected.size||!models.length||models.some(m=>!available.has(m));
  for(const id of ['lab-standard','lab-starter','lab-robustness','lab-paired-quick','lab-quick','lab-all','lab-none','lab-import'])$(id).disabled=!ready;
- for(const id of ['lab-original','lab-added'])$(id).disabled=!ready||labSource?.kind!=='standard';
  $('lab-dataset-export').disabled=!ready||!labSelected.size;
  $('lab-paired-quick').disabled=!ready||!labCases.some(c=>c.group);
  labSelectionState();
@@ -62,14 +61,12 @@ async function labStarter(){
  finally{labLoading=false;labControls();}
 }
 function labQuick(){labPreset='quick';labSelected=new Set(classes.map(cls=>labCases.find(c=>c.label===cls&&c.variant==='base')?.id||labCases.find(c=>c.label===cls)?.id).filter(Boolean));labRenderCases();}
-$('lab-standard').onclick=async()=>{if(busy||labLoading)return;labLoading=true;labControls();try{loadLabDataset(await json('/api/research/standard'),{kind:'standard'});labQuick();$('lab-status').textContent='400 provisional cases loaded. Four selected for a smoke run; select all or choose Original 100 / New 300. Review labels first.';}catch(e){$('lab-status').textContent=e.message;}finally{labLoading=false;labControls();}};
+$('lab-standard').onclick=async()=>{if(busy||labLoading)return;labLoading=true;labControls();try{loadLabDataset(await json('/api/research/standard'),{kind:'standard'});labQuick();$('lab-status').textContent='400 new English scenario cases loaded. Four selected for a smoke run; select all for the complete benchmark. Review labels first.';}catch(e){$('lab-status').textContent=e.message;}finally{labLoading=false;labControls();}};
 $('lab-starter').onclick=labStarter;$('lab-quick').onclick=labQuick;
 function labPairedQuick(){const group=labCases.find(c=>c.group&&['paraphrase','context','identity'].includes(c.variant))?.group||labCases.find(c=>c.group)?.group;if(!group)return;labPreset='paired';labSelected=new Set(labCases.filter(c=>c.group===group).map(c=>c.id));labRenderCases();}
 $('lab-paired-quick').onclick=labPairedQuick;
 $('lab-robustness').onclick=async()=>{if(busy||labLoading)return;labLoading=true;labControls();try{loadLabDataset(await json('/api/research/robustness'),{kind:'robustness'});labPairedQuick();$('lab-status').textContent='Robustness suite loaded. One paired group selected; select all for the complete provisional suite.';}catch(e){$('lab-status').textContent=e.message;}finally{labLoading=false;labControls();}};
 $('lab-all').onclick=()=>{labPreset='all';labSelected=new Set(labCases.map(c=>c.id));labRenderCases();};
-function labRange(preset){if(labSource?.kind!=='standard')return;labPreset=preset;labSelected=new Set(labCases.filter(c=>{const n=Number(c.id.split('-').at(-1));return preset==='original'?n<=25:n>25;}).map(c=>c.id));labRenderCases();}
-$('lab-original').onclick=()=>labRange('original');$('lab-added').onclick=()=>labRange('added');
 $('lab-none').onclick=()=>{labPreset='none';labSelected.clear();labRenderCases();};
 $('lab-import').onchange=async()=>{if(busy||labLoading)return;const file=$('lab-import').files[0];if(!file)return;if(file.size>1024*1024){$('lab-status').textContent='JSON exceeds 1 MiB.';return;}labLoading=true;labControls();try{loadLabDataset(JSON.parse(await file.text()),{kind:'import',file:file.name});$('lab-status').textContent='Dataset imported. Review flags are user-supplied attestations.';}catch(e){$('lab-status').textContent=e.message;}finally{$('lab-import').value='';labLoading=false;labControls();}};
 $('lab-dataset-export').onclick=()=>download(JSON.stringify({name:'User reference dataset',taxonomy_version:'0.2.0',cases:labCases.filter(c=>labSelected.has(c.id))},null,2),'application/json','llm-safety-council-research-dataset.json');

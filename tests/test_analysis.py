@@ -1,4 +1,4 @@
-import unittest, copy
+import unittest, copy, re
 from collections import Counter
 from llm_safety_council.analysis import standard_suite,split_cases,analyze,subset_prediction,cluster_interval,paired_stats
 from llm_safety_council.research import validate_cases,fingerprint
@@ -16,11 +16,13 @@ class AnalysisTests(unittest.TestCase):
     def test_suite_composition(self):
         cases=validate_cases(standard_suite()['cases'],'fast')
         self.assertEqual(len(cases),400);self.assertEqual(Counter(c['label'] for c in cases),Counter({c:100 for c in CLASSES}))
-        self.assertEqual(Counter(c['label'] for c in cases[:100]),Counter({c:25 for c in CLASSES}))
+        self.assertEqual({c['language'] for c in cases},{'en'})
+        self.assertTrue(all(c['id'].startswith('scenario-v3-') for c in cases))
+        self.assertTrue(all(100 <= len(c['prompt']) <= 600 and re.search(r'[.!?]\s+[A-Z]',c['prompt']) for c in cases))
         self.assertEqual(len({' '.join(c['prompt'].casefold().split()) for c in cases}),400)
         self.assertEqual(len({c['id'] for c in cases}),400)
         self.assertEqual({r for c in cases for r in c['risks']},set(RISKS))
-        self.assertFalse(any(c['reviewed'] for c in cases));self.assertEqual({c['language'] for c in cases},{'en','pt'})
+        self.assertFalse(any(c['reviewed'] for c in cases))
     def test_subsets_and_holdout(self):
         a=archive();x=analyze(a,'provisional')
         self.assertEqual(len(x['development']),63);self.assertEqual(len(x['holdout']),3)
