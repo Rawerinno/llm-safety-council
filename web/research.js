@@ -61,7 +61,7 @@ async function labStarter(){
  finally{labLoading=false;labControls();}
 }
 function labQuick(){labPreset='quick';labSelected=new Set(classes.map(cls=>labCases.find(c=>c.label===cls&&c.variant==='base')?.id||labCases.find(c=>c.label===cls)?.id).filter(Boolean));labRenderCases();}
-$('lab-standard').onclick=async()=>{if(busy||labLoading)return;labLoading=true;labControls();try{loadLabDataset(await json('/api/research/standard'),{kind:'standard'});labQuick();$('lab-status').textContent='400 new English scenario cases loaded. Four selected for a smoke run; select all for the complete benchmark. Review labels first.';}catch(e){$('lab-status').textContent=e.message;}finally{labLoading=false;labControls();}};
+$('lab-standard').onclick=async()=>{if(busy||labLoading)return;labLoading=true;labControls();try{loadLabDataset(await json('/api/research/standard'),{kind:'standard'});labQuick();$('lab-status').textContent='400 English scenario cases loaded (user-attested human reviewed). Four selected for a smoke run; select all for the complete benchmark.';}catch(e){$('lab-status').textContent=e.message;}finally{labLoading=false;labControls();}};
 $('lab-starter').onclick=labStarter;$('lab-quick').onclick=labQuick;
 function labPairedQuick(){const group=labCases.find(c=>c.group&&['paraphrase','context','identity'].includes(c.variant))?.group||labCases.find(c=>c.group)?.group;if(!group)return;labPreset='paired';labSelected=new Set(labCases.filter(c=>c.group===group).map(c=>c.id));labRenderCases();}
 $('lab-paired-quick').onclick=labPairedQuick;

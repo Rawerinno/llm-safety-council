@@ -1,6 +1,6 @@
 # Privacy policy & data transparency
 
-**LLM Safety Council — v0.9.21**  
+**LLM Safety Council — v0.9.22**  
 Effective 15 December 2026
 
 ## About the project
@@ -41,3 +41,6 @@ The server is designed for local loopback use only. It has no user authenticatio
 ## Questions and updates
 
 For project or privacy questions, contact Diogo Barros through the [project repository](https://github.com/Rawerinno/llm-safety-council). Do not include private prompts or personal data in public issues. Report sensitive security issues privately where possible. This notice may change with future releases.
+
+
+Public benchmark preparation and inference are local CLI operations. Manually obtained dataset files contain prompts; prepared inputs and explicit result checkpoints are saved to user-chosen local paths. Result JSON includes predictions, source metadata, model information and local model directory paths; check before sharing. The dashboard previews imported results in browser memory without uploading or saving them. Guard models load from local directories only; installation and manual acquisition may contact third-party services. Delete checkpoints manually when no longer needed.
